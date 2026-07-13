@@ -73,13 +73,23 @@ BYB.PHYS = (function () {
         sampleT += 0.04;
       }
       if (!out.land && b.bounces > 0) out.land = { t: t, x: b.x, y: b.y };
-      if (!out.fence && !out.land && fenceAt) {
+      if (fenceAt) {
         var dist = Math.sqrt(b.x * b.x + b.y * b.y);
         var fd = fenceAt(b.x, b.y);
-        if (dist >= fd && b.z > BYB.FIELD.fenceHeight) { out.fence = { t: t }; break; }
-        if (dist >= fd && b.z <= BYB.FIELD.fenceHeight) {
-          // Off the wall: kill forward momentum
-          b.vx *= -0.3; b.vy *= -0.3;
+        if (dist >= fd) {
+          // Clears the wall in the air: home run
+          if (!out.land && b.z > BYB.FIELD.fenceHeight) { out.fence = { t: t }; break; }
+          // Otherwise it's off the wall (or rolled into it): reflect the outward
+          // velocity component and pin the ball just inside the fence
+          var nx = b.x / dist, ny = b.y / dist;
+          var vr = b.vx * nx + b.vy * ny;
+          if (vr > 0) {
+            b.vx -= 1.55 * vr * nx;
+            b.vy -= 1.55 * vr * ny;
+            if (!out.wall) out.wall = { t: t };
+          }
+          b.x = nx * (fd - 0.6);
+          b.y = ny * (fd - 0.6);
         }
       }
     }

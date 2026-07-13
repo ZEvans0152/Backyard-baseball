@@ -56,8 +56,14 @@ BYB.LINES = {
     "That'll do it for the inning. Snack break!",
     "Three outs! Everybody switch sides — loser carries the equipment bag.",
   ],
-  mojoBat: [ "{B} is JUICED UP! Mega Swing armed — somebody hide the windows!" ],
-  mojoPitch: [ "{P}'s arm is ON FIRE! Here comes the Inferno!" ],
+  mojoBat: [
+    "{B} is JUICED UP! Special swing locked in — somebody hide the windows!",
+    "Uh oh. {B} has that look. The special swing is ON.",
+  ],
+  mojoPitch: [
+    "{P}'s arm is glowing! Something special is coming to the plate!",
+    "{P} reaches deep into the bag of tricks — batter, good luck!",
+  ],
   hbp: [ "Oof, {B} wears one! Take your base, champ. Walk it off." ],
   stealGood: [
     "{F} takes off... SAFE! Swiped it clean!",

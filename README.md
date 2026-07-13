@@ -37,16 +37,24 @@ python3 -m http.server 8000
 4. **Pitching**:
    - Aim anywhere (in or out of the zone) with the mouse.
    - Choose your pitch with <kbd>1</kbd> Fastball, <kbd>2</kbd> Curveball,
-     <kbd>3</kbd> Changeup, then click to throw.
+     <kbd>3</kbd> Screwball, <kbd>4</kbd> Changeup, then click to throw —
+     your pitcher goes into a full leg-kick delivery and releases.
    - Your pitcher **tires out** over the game — the arm-strength bar shows it.
      Tired pitchers lose velocity and location.
 5. **Base stealing** — with a runner on and the pitcher in his windup, press
    <kbd>S</kbd> to send the lead runner. Success depends on the runner's speed
    against the catcher's arm. The other team's speedsters will try it on you too.
 6. **Mojo meter** — big plays (hits, runs, strikeouts, double plays, caught
-   stealings) fill it. When it's full, press <kbd>E</kbd> to arm:
-   - **Mega Swing** at the plate: huge timing window and serious exit velocity.
-   - **Inferno Pitch** on the mound: an extra-hot fastball with late break.
+   stealings) fill it. When it's full, press <kbd>E</kbd>:
+   - **On the mound** it opens the special-pitch menu:
+     <kbd>1</kbd> **Fireball** (blazing heat with a flame trail),
+     <kbd>2</kbd> **Crazy Ball** (weaves an S on the way in, rainbow glow),
+     <kbd>3</kbd> **Slo-Mo Floater** (an absurd rainbow-arc lob that messes
+     with everyone's timing). One meter = one special pitch.
+   - **At the plate** it cycles special swings, active for the whole at-bat:
+     **Mega Blast** (huge window, huge power), **Eagle Eye** (the pitch comes
+     in like it's underwater), **Crazy Bunt** (nearly impossible to miss, and
+     half the time the defense trips over itself).
 
 ## The fun and funny bits
 
@@ -80,7 +88,12 @@ The arcade feel hides a real physics and baseball-logic sim underneath:
   walk-offs, extra innings, and a 12-run mercy rule.
 - **Fielding AI**: each fielder computes whether they can intercept the ball's
   simulated flight path given their range, reaction time, and speed — gaps in
-  the outfield are real gaps.
+  the outfield are real gaps. The whole infield moves on contact: someone
+  covers first on every grounder (the pitcher, if the first baseman fields
+  it), the pivot man takes second on double plays, and on outfield hits the
+  cutoff man goes out while the corners cover their bags.
+- **The wall is real**: balls that don't clear the fence bounce off it and
+  carom back into play — line drives smack off the boards with a thud.
 - **Player identity matters**: a rocket-armed right fielder changes what's a
   double; a speedster turns singles into doubles; your ace's curveball breaks
   more than the neighborhood kid you stuck on the mound.
