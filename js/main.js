@@ -48,8 +48,8 @@
     requestAnimationFrame(loop);
   }
 
-  function startGame(mine, theirs, innings) {
-    game = new BYB.Game(mine, theirs, innings);
+  function startGame(mine, theirs, innings, opts) {
+    game = new BYB.Game(mine, theirs, innings, opts || {});
     window.__game = game;   // handy for debugging
     overShown = false;
     game.start();
@@ -68,10 +68,14 @@
   }
 
   hudCanvas.addEventListener("mousemove", function (e) {
-    if (!game || game.state !== "pitchAim") return;
+    if (!game) return;
     var m = canvasXY(e);
     var aim = use3d ? BYB.Render3D.screenToAim(m.x, m.y) : BYB.Render.screenToAim(m.x, m.y);
-    if (aim) game.aim = aim;
+    if (!aim) return;
+    if (game.state === "pitchAim") game.aim = aim;
+    else if (game.playerBatting() && (game.state === "windup" || game.state === "pitch")) {
+      game.batCursor = aim;    // aim the swing
+    }
   });
 
   hudCanvas.addEventListener("mousedown", function (e) {
@@ -90,6 +94,7 @@
     if (e.key === "1" || e.key === "2" || e.key === "3" || e.key === "4") game.selectPitch(e.key);
     if (e.key === "e" || e.key === "E") game.armMojo();
     if (e.key === "s" || e.key === "S") game.attemptSteal();
+    if (e.key === "b" || e.key === "B") game.toggleBunt();
   });
 
   window.addEventListener("keyup", function (e) {

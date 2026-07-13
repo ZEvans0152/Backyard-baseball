@@ -223,6 +223,16 @@ BYB.Render = (function () {
       }
     }
 
+    // batter's swing cursor (2D fallback)
+    if (g.playerBatting && g.playerBatting() && !g.walkup && g.slumpT <= 0 &&
+        (g.state === "windup" || g.state === "pitch")) {
+      var scx = sx(g.batCursor.x, 0), scy = sy(g.batCursor.z, 0);
+      ctx.strokeStyle = g.buntStance ? "#4fc3f7" : (g.powerHeld ? "#ff9800" : "#ffd23f");
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(scx, scy, 18, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(scx, scy, 3, 0, Math.PI * 2); ctx.stroke();
+    }
+
     // aiming reticle + pitch picker when player pitches
     if (g.state === "pitchAim") {
       var ax = sx(g.aim.x, 0), ay = sy(g.aim.z, 0);
@@ -278,7 +288,12 @@ BYB.Render = (function () {
   function drawBatterHelp(ctx, g) {
     ctx.fillStyle = "rgba(255,255,255,.85)";
     ctx.font = "12px 'Trebuchet MS'";
-    ctx.fillText("SPACE / click = swing   •   hold SHIFT = power swing", 16, 540);
+    ctx.fillText("Aim swing with mouse — SPACE / click = swing  •  SHIFT = power  •  B = bunt", 16, 540);
+    if (g.buntStance) {
+      ctx.fillStyle = "#4fc3f7";
+      ctx.font = "bold 14px 'Trebuchet MS'";
+      ctx.fillText("BUNT STANCE (B to cancel)", 16, 482);
+    }
     if (g.canSteal && g.canSteal()) {
       ctx.fillStyle = "#4fc3f7";
       ctx.font = "bold 13px 'Trebuchet MS'";
@@ -593,6 +608,29 @@ BYB.Render = (function () {
       roundRect(ctx, W / 2 - tw / 2 - 16, H - 46, tw + 32, 32, 8); ctx.fill();
       ctx.fillStyle = "#fff";
       ctx.fillText(g.comment, W / 2 - tw / 2, H - 24);
+    }
+
+    // walk-up card
+    if (g.state === "walkup" && g.walkup) {
+      var wk = g.walkup.kid;
+      var appear = Math.min(1, g.walkup.t / 0.35);
+      ctx.save();
+      ctx.globalAlpha = appear;
+      ctx.fillStyle = "rgba(20,30,20,.88)";
+      roundRect(ctx, W / 2 - 240, H - 150, 480, 96, 14); ctx.fill();
+      ctx.fillStyle = "#9fe870";
+      ctx.font = "bold 13px 'Trebuchet MS'";
+      ctx.fillText("NOW BATTING", W / 2 - 220, H - 126);
+      ctx.fillStyle = "#ffd23f";
+      ctx.font = "bold 30px 'Trebuchet MS'";
+      ctx.fillText("“" + wk.nick + "” " + wk.name, W / 2 - 220, H - 94);
+      ctx.fillStyle = "#ddd";
+      ctx.font = "13px 'Trebuchet MS'";
+      var gs = g.statFor(wk);
+      var line = "POW " + wk.pow + "  CON " + wk.con + "  SPD " + wk.spd +
+                 "    today: " + gs.h + "-for-" + gs.ab + (gs.hr ? ", " + gs.hr + " HR" : "");
+      ctx.fillText(line, W / 2 - 220, H - 70);
+      ctx.restore();
     }
 
     // banner

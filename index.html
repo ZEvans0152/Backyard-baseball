@@ -26,7 +26,16 @@
         <button class="opt announcer-opt selected" data-tts="1">ON</button>
         <button class="opt announcer-opt" data-tts="0">OFF</button>
       </div>
-      <button id="btn-play" class="big-btn">PLAY BALL!</button>
+      <div class="menu-row">
+        <label>Difficulty:</label>
+        <button class="opt diff-opt selected" data-diff="rookie">ROOKIE</button>
+        <button class="opt diff-opt" data-diff="allstar">ALL-STAR</button>
+      </div>
+      <div class="menu-row big-row">
+        <button id="btn-play" class="big-btn">QUICK GAME</button>
+        <button id="btn-season" class="big-btn">SEASON MODE</button>
+        <button id="btn-continue" class="big-btn hidden">CONTINUE SEASON</button>
+      </div>
       <div class="howto">
         <h3>How to play</h3>
         <p><b>Batting:</b> watch the pitch — press <kbd>SPACE</kbd> or click to swing.
@@ -55,6 +64,25 @@
       </div>
     </div>
 
+    <!-- Season hub overlay -->
+    <div id="season" class="overlay hidden">
+      <h2 id="season-title">SEASON</h2>
+      <div id="season-cols">
+        <div class="season-box">
+          <h3>Standings</h3>
+          <div id="season-standings"></div>
+          <h3>Schedule</h3>
+          <div id="season-schedule"></div>
+        </div>
+        <div class="season-box">
+          <h3>Your Sluggers — Batting</h3>
+          <div id="season-stats"></div>
+        </div>
+      </div>
+      <button id="btn-next-game" class="big-btn">PLAY NEXT GAME</button>
+      <button id="btn-abandon" class="small-btn">Quit season</button>
+    </div>
+
     <!-- Game over overlay -->
     <div id="gameover" class="overlay hidden">
       <h1 id="go-title">GAME OVER</h1>
@@ -67,6 +95,7 @@
   <script src="js/lib/three.min.js"></script>
   <script src="js/data.js"></script>
   <script src="js/audio.js"></script>
+  <script src="js/season.js"></script>
   <script src="js/commentary.js"></script>
   <script src="js/physics.js"></script>
   <script src="js/render.js"></script>

@@ -1,9 +1,10 @@
 /* Game engine: state machine, pitching/batting mechanics, fielding & baserunning resolution. */
 var BYB = window.BYB || (window.BYB = {});
 
-BYB.Game = function (playerKids, cpuKids, innings) {
+BYB.Game = function (playerKids, cpuKids, innings, opts) {
   var F = BYB.FIELD, Z = BYB.ZONE, P = BYB.PHYS;
   var g = this;
+  opts = opts || {};
 
   g.innings = innings || 3;
   g.inning = 1;
@@ -11,9 +12,10 @@ BYB.Game = function (playerKids, cpuKids, innings) {
   g.outs = 0; g.balls = 0; g.strikes = 0;
   g.bases = [null, null, null]; // runners on 1B/2B/3B
   g.teams = [
-    { name: "Sluggers", kids: playerKids, human: true,  lineup: 0, runs: [], hits: 0, homers: 0, ks: 0 },
-    { name: "Crushers", kids: cpuKids,    human: false, lineup: 0, runs: [], hits: 0, homers: 0, ks: 0 },
+    { name: opts.awayName || "Sluggers", kids: playerKids, human: true,  lineup: 0, runs: [], hits: 0, homers: 0, ks: 0 },
+    { name: opts.homeName || "Crushers", kids: cpuKids,    human: false, lineup: 0, runs: [], hits: 0, homers: 0, ks: 0 },
   ];
+  g.stats = {};                 // per-kid box score for this game (keyed by name)
   g.teams[0].posMap = assignPositions(playerKids);
   g.teams[1].posMap = assignPositions(cpuKids);
   g.fatigue = [0, 0];           // pitcher fatigue per team
@@ -29,7 +31,11 @@ BYB.Game = function (playerKids, cpuKids, innings) {
   g.banner = null; g.bannerQ = [];
   g.pitchSel = "fastball";
   g.aim = { x: 0, z: 2.4 };
+  g.batCursor = { x: 0, z: 2.4 };   // where the batter is swinging (mouse-aimed)
+  g.buntStance = false;             // B toggles a bunt
   g.powerHeld = false;
+  g.paStarted = false;              // triggers the walk-up when a new batter steps in
+  g.walkup = null; g.slumpT = 0; g.slumpKid = null;
   g.shake = 0; g.fx = [];
   g.pitch = null; g.play = null; g.swing = null;
   g.lastPitchInfo = "";
@@ -70,6 +76,16 @@ BYB.Game = function (playerKids, cpuKids, innings) {
     return map;
   }
 
+  // Per-kid box score for this game (batting + pitching + baserunning)
+  function statFor(kid) {
+    if (!g.stats[kid.name]) {
+      g.stats[kid.name] = { pa: 0, ab: 0, h: 0, d2: 0, d3: 0, hr: 0, rbi: 0, r: 0,
+                            bb: 0, so: 0, sb: 0, cs: 0, po: 0, pk: 0, pbb: 0, ph: 0, pr: 0 };
+    }
+    return g.stats[kid.name];
+  }
+  g.statFor = statFor;
+
   function runSpd(kid) { return 13.5 + kid.spd * 1.05; }      // ft/s
   function fldSpd(kid) { return 11 + kid.fld * 0.7; }
   function armSpd(kid) { return 45 + kid.arm * 2.8; }
@@ -107,6 +123,19 @@ BYB.Game = function (playerKids, cpuKids, innings) {
   function nextPitch() {
     g.pitch = null; g.swing = null; g.play = null;
     g.view = "bat";
+    // New batter? Walk-up moment first: name call, jingle, camera on the kid.
+    if (!g.paStarted) {
+      g.paStarted = true;
+      g.walkup = { t: 0, dur: 1.9, kid: batter() };
+      g.state = "walkup";
+      var clutch = g.inning >= g.innings && (g.outs === 2 || Math.abs(g.score(0) - g.score(1)) <= 1);
+      say(clutch ? "walkupClutch" : "walkup", { B: batter().nick });
+      BYB.SFX.jingle(batter().name);
+      return;
+    }
+    // situational color commentary
+    if (g.bases[0] && g.bases[1] && g.bases[2] && Math.random() < 0.6) say("basesLoaded", {});
+    else if (g.balls === 3 && g.strikes === 2) say("fullCount", {});
     if (playerBatting()) {
       g.state = "windup";
       g.windupT = BYB.rand(0.9, 1.7);
@@ -141,12 +170,14 @@ BYB.Game = function (playerKids, cpuKids, innings) {
     if (Math.random() < prob) {
       g.bases[from] = r;
       g.bases[from - 1] = null;
+      statFor(r).sb++;
       say("stealGood", { F: r.nick });
       pushBanner("STOLEN BASE!", 1.4, r.nick + " swipes " + (from === 1 ? "second" : "third"));
       if (stealingTeamIsHuman) { addMojo(0.12); BYB.SFX.cheer(false); }
     } else {
       g.bases[from - 1] = null;
       g.outs++;
+      statFor(r).cs++;
       say("stealBad", { F: r.nick });
       pushBanner("CAUGHT STEALING!", 1.4, catcher.nick + " guns down " + r.nick);
       if (!stealingTeamIsHuman) { addMojo(0.15); BYB.SFX.cheer(false); }
@@ -166,12 +197,15 @@ BYB.Game = function (playerKids, cpuKids, innings) {
     g.balls = 0; g.strikes = 0;
     g.batSpecialActive = null;
     g.batSpecialSel = null;
+    g.buntStance = false;
+    g.paStarted = false;
   }
 
   function endHalfInning() {
     say("inning", {});
     g.bases = [null, null, null];
     g.outs = 0; g.balls = 0; g.strikes = 0;
+    g.paStarted = false;
     var home = g.teams[1], away = g.teams[0];
     if (g.half === "top") {
       // Home team skips its last at-bat if already ahead
@@ -300,7 +334,7 @@ BYB.Game = function (playerKids, cpuKids, innings) {
     var cz = BYB.pick([1.8, 2.2, 2.6, 3.0]);
     if (g.strikes === 2 && Math.random() < 0.4) { cx *= 1.8; cz += BYB.rand(-0.7, 0.4); }
     var fat = g.fatigue[1 - (g.half === "top" ? 1 : 0)]; // fielding team is CPU here
-    var miss = (0.2 + fat * 0.5) * (11 - k.pit) / 8 + BYB.PITCHES[type].wobble * 0.3;
+    var miss = ((0.2 + fat * 0.5) * (11 - k.pit) / 8 + BYB.PITCHES[type].wobble * 0.3) * BYB.diff().cpuMiss;
     var tx = cx + BYB.gauss() * miss;
     var tz = cz + BYB.gauss() * miss;
     g.pitch = makePitch(type, tx, tz, k, fat);
@@ -333,7 +367,14 @@ BYB.Game = function (playerKids, cpuKids, innings) {
 
   g.playerSwing = function () {
     if (g.state !== "pitch" || !playerBatting() || g.pitch.swung || g.pitch.t > g.pitch.T) return;
-    doSwing(g.pitch.t, batter(), g.powerHeld, g.batSpecialActive === "mega");
+    doSwing(g.pitch.t, batter(), g.powerHeld, g.batSpecialActive === "mega",
+            { x: g.batCursor.x, z: g.batCursor.z }, g.buntStance);
+  };
+
+  g.toggleBunt = function () {
+    if (playerBatting() && (g.state === "windup" || g.state === "pitch" || g.state === "walkup")) {
+      g.buntStance = !g.buntStance;
+    }
   };
 
   function scheduleCpuSwing() {
@@ -349,23 +390,34 @@ BYB.Game = function (playerKids, cpuKids, innings) {
     else prob = 0.16 - b.con * 0.008;
     if (g.strikes === 2) prob += 0.18;
     if (Math.random() < prob) {
-      var sd = 0.055 - b.con * 0.002 + (p.mph - 55) * 0.0007 + p.spec.wobble * 0.014;
+      var D = BYB.diff();
+      var sd = (0.055 - b.con * 0.002 + (p.mph - 55) * 0.0007 + p.spec.wobble * 0.014) * D.cpuSd;
       if (p.spec.special) sd += 0.015;
       if (p.zig > 0.8) sd += 0.03;             // crazy ball is nearly unhittable
       p.cpuSwingAt = p.tIdeal + BYB.gauss() * Math.max(0.012, sd);
       p.cpuPower = b.pow >= 8 && Math.random() < 0.35;
+      // where the CPU kid guesses the ball will be
+      var locSd = (0.5 - b.con * 0.022) * D.cpuSd;
+      p.cpuCursor = { x: p.tx + BYB.gauss() * locSd, z: p.tz + BYB.gauss() * locSd };
     }
   }
 
-  function doSwing(tSwing, b, powerSwing, mega) {
+  /* The swing. Contact now has two axes, like the classics:
+   *  - WHEN you swing (timing error vs the ball reaching the zone)
+   *  - WHERE you swing (the swing cursor vs where the pitch actually crosses)
+   * Aiming under the ball lifts it; over it chops it down. Timing pulls or
+   * pushes the spray. CPU batters get a simulated cursor from their stats. */
+  function doSwing(tSwing, b, powerSwing, mega, cursor, bunt) {
     var p = g.pitch;
+    var D = BYB.diff();
+    var human = playerBatting();
     p.swung = true;
     g.swing = { t: 0, power: powerSwing || mega };
     var tErr = tSwing - p.tIdeal;
 
-    // Crazy Bunt: nearly impossible to miss, chaos guaranteed
-    if (playerBatting() && g.batSpecialActive === "bunt") {
-      var Wb = (0.042 + b.con * 0.004) * 2.5;
+    // Crazy Bunt special: nearly impossible to miss, chaos guaranteed
+    if (human && g.batSpecialActive === "bunt") {
+      var Wb = (0.042 + b.con * 0.004) * 2.5 * D.win;
       if (Math.abs(tErr) <= Wb) {
         p.result = {
           type: "contact",
@@ -380,31 +432,52 @@ BYB.Game = function (playerKids, cpuKids, innings) {
       return;
     }
 
-    var W = (0.042 + b.con * 0.004) * (powerSwing ? 0.62 : 1) * (mega ? 1.6 : 1);
-    if (playerBatting() && g.batSpecialActive === "eagle") W *= 1.35;
+    // --- timing window ---
+    var W = (0.05 + b.con * 0.005) * (powerSwing ? 0.66 : 1) * (mega ? 1.6 : 1)
+          * (bunt ? 2.0 : 1) * (human ? D.win : 1);
+    if (human && g.batSpecialActive === "eagle") W *= 1.35;
     if (p.spec.special) W *= 0.85;
 
-    if (Math.abs(tErr) > W) {
+    // --- swing location vs actual crossing point ---
+    var R = (0.55 + b.con * 0.045) * (powerSwing ? 0.82 : 1) * (mega ? 1.5 : 1)
+          * (bunt ? 1.6 : 1) * (human ? D.reach : 1);
+    var dx = p.tx - cursor.x, dz = p.tz - cursor.z;
+    var dLoc = Math.sqrt(dx * dx + dz * dz);
+
+    if (Math.abs(tErr) > W || dLoc > R) {
       p.result = { type: "whiff" };
       BYB.SFX.whiff();
       return;
     }
+
     var zin = inZone(p.tx, p.tz);
-    var edge = Math.max(
-      Math.max(Z.left - p.tx, p.tx - Z.right, 0),
-      Math.max(Z.bot - p.tz, p.tz - Z.top, 0)
-    );
-    var loc = zin ? 1 : Math.max(0.35, 1 - edge * 0.85);
-    var q = (1 - Math.pow(Math.abs(tErr) / W, 2)) * loc;
+    var qTime = 1 - Math.pow(Math.abs(tErr) / W, 2);
+    var qLoc = 1 - Math.pow(dLoc / R, 2);
+    var q = qTime * qLoc * (zin ? 1 : 0.7);
+
+    if (bunt) {
+      // a deadened tap out in front of the plate
+      p.result = {
+        type: "contact",
+        ev: BYB.clamp(12 + q * 18, 10, 32),
+        la: BYB.rand(-6, 10),
+        spray: BYB.clamp(tErr * 600 + BYB.rand(-18, 18), -38, 38),
+        q: q,
+      };
+      BYB.SFX.crack(0.15);
+      return;
+    }
+
     var ev = 20 + b.pow * 2.4 + q * (20 + b.pow * 1.8)
            + (powerSwing ? 7 : 0) + (mega ? 15 : 0) + BYB.gauss() * 3;
-    var spray = tErr * 1000 * 0.55 + BYB.gauss() * 9;
-    var la = 9 + BYB.gauss() * 15 + (powerSwing || mega ? 7 : 0)
-           + (p.tz > 2.9 ? 7 : 0) + (p.tz < 1.9 ? -9 : 0);
+    // timing pulls/pushes; aiming inside-out nudges it too
+    var spray = tErr * 1000 * 0.55 + dx * 6 + BYB.gauss() * 7;
+    // swing under the ball -> lift it; over the top -> chop it into the ground
+    var la = 10 + dz * 17 + BYB.gauss() * 11 + (powerSwing || mega ? 6 : 0);
     la = BYB.clamp(la, -12, 60);
 
     if (Math.abs(spray) > 44 || la < -8 || (la > 52 && Math.random() < 0.5) ||
-        (q < 0.2 && Math.random() < 0.6)) {
+        (q < 0.18 && Math.random() < 0.6)) {
       p.result = { type: "foul" };
       BYB.SFX.crack(0.25);
       return;
@@ -445,6 +518,10 @@ BYB.Game = function (playerKids, cpuKids, innings) {
       if (g.strikes >= 3) {
         g.outs++;
         fieldingTeam().ks++;
+        var sB = statFor(batter()), sP = statFor(pitcher());
+        sB.pa++; sB.ab++; sB.so++;
+        sP.pk++; sP.po++;
+        g.slumpT = 1.4; g.slumpKid = batter();   // sad walk back to the bench
         say("strikeout", { B: B, P: Pn });
         if (!playerBatting()) addMojo(0.25);
         else BYB.SFX.groan();
@@ -457,6 +534,9 @@ BYB.Game = function (playerKids, cpuKids, innings) {
     } else {
       g.balls++;
       if (g.balls >= 4) {
+        var sB2 = statFor(batter());
+        sB2.pa++; sB2.bb++;
+        statFor(pitcher()).pbb++;
         say("walk", { B: B, P: Pn });
         doWalk();
         pushBanner("BALL FOUR", 1.2, B + " takes first base");
@@ -478,7 +558,13 @@ BYB.Game = function (playerKids, cpuKids, innings) {
     var b = batter();
     if (g.bases[0]) {
       if (g.bases[1]) {
-        if (g.bases[2]) { scoreRun(1); if (playerBatting()) addMojo(0.2); }
+        if (g.bases[2]) {
+          scoreRun(1);
+          statFor(g.bases[2]).r++;
+          statFor(b).rbi++;
+          statFor(pitcher()).pr++;
+          if (playerBatting()) addMojo(0.2);
+        }
         g.bases[2] = g.bases[1];
       }
       g.bases[1] = g.bases[0];
@@ -519,8 +605,13 @@ BYB.Game = function (playerKids, cpuKids, innings) {
       });
       play.runnerMoves.push({ kid: b, from: 0, to: 4, t0: 0.3, t1: proj.fence.t + 2.0 });
       play.events.push({ t: proj.fence.t, type: "homer" });
-      play.info = n > 1 ? n + "-RUN HOMER!" : "HOME RUN!";
-      say("homer", { B: b.nick });
+      // true carry distance for the announcer
+      var proj2 = P.project(P.battedBall(res.ev, res.la, res.spray), null);
+      var hrDist = Math.round(proj2.land ? Math.hypot(proj2.land.x, proj2.land.y)
+                                         : Math.hypot(proj2.rest.x, proj2.rest.y));
+      play.info = (n > 1 ? n + "-RUN HOMER!" : "HOME RUN!") + " " + hrDist + " FEET!";
+      if (hrDist >= 220) say("homerDeep", { B: b.nick, D: String(hrDist) });
+      else say("homer", { B: b.nick });
       return play;
     }
 
@@ -564,6 +655,7 @@ BYB.Game = function (playerKids, cpuKids, innings) {
     // Ball banged off the fence before anyone got to it
     if (proj.wall && proj.wall.t < best.t) {
       play.events.push({ t: proj.wall.t, type: "wall" });
+      play.hasWall = true;
     }
     play.chaos = !!res.chaos;
 
@@ -810,7 +902,9 @@ BYB.Game = function (playerKids, cpuKids, innings) {
     play.runnerMoves.push({ kid: b, from: 0, to: bases, t0: 0.1, t1: arriveT });
     play.newBases[bases - 1] = b;
     play.info = squirrel ? "SQUIRREL! Everybody runs!" : play.type.toUpperCase() + "! " + b.nick;
-    if (squirrel) say("squirrel", {}); else say(play.type, { B: b.nick });
+    if (squirrel) say("squirrel", {});
+    else if (play.hasWall) say("wallBall", { B: b.nick });
+    else say(play.type, { B: b.nick });
 
     var endT = Math.max(arriveT, relayT);
     runnersOn.forEach(function (r, i) {
@@ -860,6 +954,28 @@ BYB.Game = function (playerKids, cpuKids, innings) {
     var runs = play.runs;
     // Third out on a force or catch: no runs score on the play
     if (g.outs >= 3 && play.outsAdded > 0) runs = 0;
+
+    // box score bookkeeping
+    var sB = statFor(play.batter), sP = statFor(pitcher());
+    sB.pa++;
+    if (play.type === "sacfly") {
+      sB.rbi += runs;
+    } else {
+      sB.ab++;
+      if (play.type === "single") { sB.h++; sP.ph++; }
+      if (play.type === "double") { sB.h++; sB.d2++; sP.ph++; }
+      if (play.type === "triple") { sB.h++; sB.d3++; sP.ph++; }
+      if (play.type === "homer")  { sB.h++; sB.hr++; sP.ph++; }
+      sB.rbi += runs;
+    }
+    sP.po += play.outsAdded;
+    sP.pr += runs;
+    if (runs > 0) {
+      play.runnerMoves.forEach(function (m) {
+        if (m.to >= 4 && !m.out) statFor(m.kid).r++;
+      });
+    }
+
     if (runs > 0) {
       scoreRun(runs);
       if (wasPlayerBatting) { addMojo(0.18 * runs); BYB.SFX.cheer(runs > 1); }
@@ -868,6 +984,7 @@ BYB.Game = function (playerKids, cpuKids, innings) {
       g.shake = 0.6;
       if (wasPlayerBatting) { addMojo(0.4); BYB.SFX.cheer(true); }
       g.fx.push({ type: "confetti", t: 0 });
+      g.fx.push({ type: "fireworks", t: 0 });
     } else if (["single", "double", "triple"].indexOf(play.type) >= 0) {
       if (wasPlayerBatting) { addMojo(0.12); if (runs === 0) BYB.SFX.cheer(false); }
     } else if (play.outsAdded > 0 && !wasPlayerBatting) {
@@ -886,6 +1003,7 @@ BYB.Game = function (playerKids, cpuKids, innings) {
   g.update = function (dt) {
     if (g.commentT > 0) g.commentT -= dt;
     if (g.shake > 0) g.shake = Math.max(0, g.shake - dt);
+    if (g.slumpT > 0) g.slumpT = Math.max(0, g.slumpT - dt);
     g.fx.forEach(function (f) { f.t += dt; });
     g.fx = g.fx.filter(function (f) { return f.t < 3; });
 
@@ -905,6 +1023,15 @@ BYB.Game = function (playerKids, cpuKids, innings) {
     if (g.state === "windup") {
       g.windupT -= dt;
       if (g.windupT <= 0) cpuThrowPitch();
+      return;
+    }
+
+    if (g.state === "walkup") {
+      g.walkup.t += dt;
+      if (g.walkup.t >= g.walkup.dur) {
+        g.walkup = null;
+        nextPitch();      // paStarted is set now, so this proceeds to the pitch
+      }
       return;
     }
 
@@ -929,7 +1056,7 @@ BYB.Game = function (playerKids, cpuKids, innings) {
       if (g.swing) g.swing.t += dt;
       // CPU batter swing
       if (!playerBatting() && p.cpuSwingAt !== undefined && !p.swung && p.t >= p.cpuSwingAt) {
-        doSwing(p.cpuSwingAt, batter(), p.cpuPower, false);
+        doSwing(p.cpuSwingAt, batter(), p.cpuPower, false, p.cpuCursor, false);
       }
       if (!p.judged && (p.t >= p.T + 0.05 || (p.result && p.t >= p.T))) {
         resolvePitchOutcome();
