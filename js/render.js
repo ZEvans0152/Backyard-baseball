@@ -267,6 +267,11 @@ BYB.Render = (function () {
     ctx.fillStyle = "rgba(255,255,255,.85)";
     ctx.font = "12px 'Trebuchet MS'";
     ctx.fillText("SPACE / click = swing   •   hold SHIFT = power swing", 16, 540);
+    if (g.canSteal && g.canSteal()) {
+      ctx.fillStyle = "#4fc3f7";
+      ctx.font = "bold 13px 'Trebuchet MS'";
+      ctx.fillText("PRESS S TO STEAL!", 16, 558);
+    }
     if (g.powerHeld) {
       ctx.fillStyle = "#ff9800";
       ctx.font = "bold 14px 'Trebuchet MS'";
@@ -379,6 +384,19 @@ BYB.Render = (function () {
       var bxy = BYB.BASES[i + 1];
       drawDot(ctx, fx(bxy[0]), fy(bxy[1]) - 6, r, null, true, false);
     });
+
+    // squirrel!
+    if (play && play.squirrel && t > play.squirrel.t0) {
+      var st = Math.min(1, (t - play.squirrel.t0) / 1.8);
+      var sqx = play.squirrel.x + st * 60, sqy = play.squirrel.y + st * 30;
+      ctx.fillStyle = "#8a5a2b";
+      ctx.beginPath();
+      ctx.ellipse(fx(sqx), fy(sqy), 7, 4, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(fx(sqx) - 7, fy(sqy) - 5, 4, 0, Math.PI * 2);   // bushy tail
+      ctx.fill();
+    }
 
     // ball
     if (play) {
@@ -621,5 +639,10 @@ BYB.Render = (function () {
     drawHUD(ctx, g);
   }
 
-  return { draw: draw, screenToAim: screenToAim };
+  return {
+    draw: draw, screenToAim: screenToAim,
+    // shared with the 3D renderer
+    ballPos: ballPos, runnerPos: runnerPos, drawHUD: drawHUD, drawFX: drawFX,
+    drawPitchPicker: drawPitchPicker, drawBatterHelp: drawBatterHelp,
+  };
 })();

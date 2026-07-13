@@ -1,11 +1,14 @@
 # ⚾ Sandlot Sluggers
 
-A backyard baseball game inspired by the classics — draft the neighborhood kids,
-step up to the plate, and play ball! Pure HTML5 canvas + vanilla JavaScript:
-**no build step, no dependencies, no assets to download.**
+A **3D** backyard baseball game inspired by the classics — draft the
+neighborhood kids, step up to the plate, and play ball! Vanilla JavaScript +
+WebGL (Three.js is vendored into the repo): **no build step, no server, no
+assets to download** — everything from the sound effects to the announcer's
+voice is generated in the browser.
 
 ![Batting view](screenshots/batting.png)
 ![Field view](screenshots/field.png)
+![Pitching view](screenshots/pitching.png)
 
 ## How to run
 
@@ -37,10 +40,27 @@ python3 -m http.server 8000
      <kbd>3</kbd> Changeup, then click to throw.
    - Your pitcher **tires out** over the game — the arm-strength bar shows it.
      Tired pitchers lose velocity and location.
-5. **Mojo meter** — big plays (hits, runs, strikeouts, double plays) fill it.
-   When it's full, press <kbd>E</kbd> to arm:
+5. **Base stealing** — with a runner on and the pitcher in his windup, press
+   <kbd>S</kbd> to send the lead runner. Success depends on the runner's speed
+   against the catcher's arm. The other team's speedsters will try it on you too.
+6. **Mojo meter** — big plays (hits, runs, strikeouts, double plays, caught
+   stealings) fill it. When it's full, press <kbd>E</kbd> to arm:
    - **Mega Swing** at the plate: huge timing window and serious exit velocity.
    - **Inferno Pitch** on the mound: an extra-hot fastball with late break.
+
+## The fun and funny bits
+
+- **Big-headed 3D kids** with caps, swing animations, leg-pumping sprints,
+  pitcher windups, and home-run celebration hops.
+- **A talking announcer** (browser speech synthesis — toggle it on the menu)
+  who calls every play with lines like *"{B} played that like it was a live
+  raccoon. Everybody's safe!"* at a slightly different pitch every time.
+- **Errors**: low-fielding kids drop fly balls and airmail throws into the
+  rose bushes. The scorekeeper (it's a dog) marks an E.
+- **The squirrel**: every so often a squirrel steals a ball hit to the
+  outfield and everybody takes an extra base. That's just backyard rules.
+- **Home-run chase cam**, screen shake, confetti, and a wooden fence with a
+  yellow rail standing between you and the neighbors' windows.
 
 ## What makes it "more realistic"
 
@@ -72,12 +92,17 @@ The arcade feel hides a real physics and baseball-logic sim underneath:
 ```
 index.html         page + menu/draft/game-over overlays
 css/style.css      overlay styling
+js/lib/three.min.js  Three.js r128 (vendored, MIT)
 js/data.js         kid roster, field geometry, constants
 js/physics.js      ball flight integrator (drag, bounces, fence checks)
 js/game.js         state machine, batting/pitching models, play resolution
-js/render.js       canvas renderer (batting view, field view, HUD, FX)
-js/audio.js        WebAudio sound synthesis
+js/render3d.js     3D renderer (field, cartoon kids, cameras, squirrel)
+js/render.js       2D fallback renderer + shared HUD / play-animation math
+js/audio.js        WebAudio sound synthesis + speech-synthesis announcer
 js/commentary.js   play-by-play lines
 js/ui.js           DOM overlays (menu, draft, game over)
-js/main.js         game loop + input
+js/main.js         renderer selection, game loop, input
 ```
+
+If WebGL isn't available, the game automatically falls back to the original
+2D canvas renderer — same rules, same physics.

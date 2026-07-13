@@ -8,6 +8,7 @@
 </head>
 <body>
   <div id="wrap">
+    <canvas id="gl" width="960" height="600"></canvas>
     <canvas id="game" width="960" height="600"></canvas>
 
     <!-- Main menu overlay -->
@@ -20,6 +21,11 @@
         <button class="opt inning-opt" data-inn="6">6</button>
         <button class="opt inning-opt" data-inn="9">9</button>
       </div>
+      <div class="menu-row">
+        <label>Announcer voice:</label>
+        <button class="opt announcer-opt selected" data-tts="1">ON</button>
+        <button class="opt announcer-opt" data-tts="0">OFF</button>
+      </div>
       <button id="btn-play" class="big-btn">PLAY BALL!</button>
       <div class="howto">
         <h3>How to play</h3>
@@ -28,6 +34,8 @@
            Timing controls direction: early pulls the ball, late goes the other way.</p>
         <p><b>Pitching:</b> aim with the mouse, choose a pitch with <kbd>1</kbd>–<kbd>3</kbd>
            (fastball / curveball / changeup), click to throw. Pitchers tire out — swap looks to fool hitters.</p>
+        <p><b>Base stealing:</b> with a runner on, press <kbd>S</kbd> during the pitcher's windup
+           to send the lead runner. Fast kids swipe bags; slow kids get roasted.</p>
         <p><b>Mojo meter:</b> great plays fill it. When it's full press <kbd>E</kbd> for a
            <b>Mega Swing</b> at bat or an <b>Inferno Pitch</b> on the mound.</p>
       </div>
@@ -53,11 +61,13 @@
     </div>
   </div>
 
+  <script src="js/lib/three.min.js"></script>
   <script src="js/data.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/commentary.js"></script>
   <script src="js/physics.js"></script>
   <script src="js/render.js"></script>
+  <script src="js/render3d.js"></script>
   <script src="js/game.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/main.js"></script>

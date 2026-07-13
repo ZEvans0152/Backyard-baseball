@@ -59,6 +59,26 @@ BYB.LINES = {
   mojoBat: [ "{B} is JUICED UP! Mega Swing armed — somebody hide the windows!" ],
   mojoPitch: [ "{P}'s arm is ON FIRE! Here comes the Inferno!" ],
   hbp: [ "Oof, {B} wears one! Take your base, champ. Walk it off." ],
+  stealGood: [
+    "{F} takes off... SAFE! Swiped it clean!",
+    "They never saw it coming — {F} steals the base and waves hello!",
+    "GONE! {F} was halfway there before the pitcher even blinked!",
+  ],
+  stealBad: [
+    "{F} goes... and gets THROWN OUT by a mile! Bold. Very bold.",
+    "Caught stealing! {F} slides into a tag that was waiting with lemonade.",
+  ],
+  error: [
+    "{F} BOOTS it! The ball, the glove, the dignity — all on the ground!",
+    "Right off {F}'s glove! The scorekeeper dog is howling — E for everyone!",
+    "{F} played that like it was a live raccoon. Everybody's safe!",
+    "Clank! {F}'s glove turned to a frying pan on that one!",
+  ],
+  squirrel: [
+    "A SQUIRREL has the ball! A squirrel! Play on, apparently!",
+    "Squirrel on the field! It's got the ball and zero respect for the rules!",
+    "The squirrel strikes again! Extra bases for everybody, courtesy of nature!",
+  ],
 };
 
 BYB.say = function (key, ctx) {

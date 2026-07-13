@@ -27,6 +27,22 @@ BYB.SFX = (function () {
   }
 
   return {
+    // Browser text-to-speech announcer (toggled from the menu). Each line gets a
+    // slightly random pitch/rate so the booth never sounds the same twice.
+    tts: true,
+    speak: function (text) {
+      if (!this.tts) return;
+      try {
+        var synth = window.speechSynthesis;
+        if (!synth) return;
+        synth.cancel();                       // don't queue up a backlog of calls
+        var u = new SpeechSynthesisUtterance(text.replace(/[{}]/g, ""));
+        u.rate = 1.02 + Math.random() * 0.18;
+        u.pitch = 1.05 + Math.random() * 0.5;
+        u.volume = 0.9;
+        synth.speak(u);
+      } catch (e) { /* announcer is optional */ }
+    },
     // Sharp crack of the bat; brighter + louder for harder contact (q 0..1).
     crack: function (q) {
       play(function (c) {

@@ -19,7 +19,9 @@ body {
   overflow: hidden;
 }
 
-canvas { display: block; background: #7ec850; cursor: crosshair; }
+canvas { display: block; cursor: crosshair; }
+#gl { position: absolute; inset: 0; background: #7ec850; }
+#game { position: absolute; inset: 0; background: transparent; z-index: 2; }
 
 .overlay {
   position: absolute;

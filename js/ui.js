@@ -16,6 +16,13 @@ BYB.UI = (function () {
         innings = parseInt(b.dataset.inn, 10);
       });
     });
+    document.querySelectorAll(".announcer-opt").forEach(function (b) {
+      b.addEventListener("click", function () {
+        document.querySelectorAll(".announcer-opt").forEach(function (x) { x.classList.remove("selected"); });
+        b.classList.add("selected");
+        BYB.SFX.tts = b.dataset.tts === "1";
+      });
+    });
     $("btn-play").addEventListener("click", function () {
       BYB.SFX.ding();
       $("menu").classList.add("hidden");

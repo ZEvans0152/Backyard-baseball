@@ -73,6 +73,7 @@ BYB.Game = function (playerKids, cpuKids, innings) {
   function say(key, ctx) {
     g.comment = BYB.say(key, ctx || { B: batter().nick, P: pitcher().nick });
     g.commentT = 5;
+    BYB.SFX.speak(g.comment);
   }
 
   function pushBanner(text, dur, sub) {
@@ -107,9 +108,53 @@ BYB.Game = function (playerKids, cpuKids, innings) {
       g.windupT = BYB.rand(0.7, 1.6);
     } else {
       g.state = "pitchAim";
+      // CPU baserunners get itchy feet
+      var lead = leadStealer();
+      if (lead && lead.runner.spd >= 6 && Math.random() < 0.10) {
+        g.cpuStealT = BYB.rand(1.2, 3.5);
+      } else g.cpuStealT = 0;
     }
   }
   g.nextPitch = nextPitch;
+
+  // ---------- base stealing ----------
+  function leadStealer() {
+    // lead runner with an open base ahead (no stealing home)
+    if (g.bases[1] && !g.bases[2]) return { runner: g.bases[1], from: 2 };
+    if (g.bases[0] && !g.bases[1]) return { runner: g.bases[0], from: 1 };
+    return null;
+  }
+  g.canSteal = function () {
+    return g.state === "windup" && playerBatting() && !!leadStealer();
+  };
+
+  function resolveSteal(lead) {
+    var r = lead.runner, from = lead.from;
+    var catcher = fielderAt("C");
+    var prob = BYB.clamp(0.5 + r.spd * 0.05 - catcher.arm * 0.05, 0.08, 0.95);
+    var stealingTeamIsHuman = battingTeam().human;
+    if (Math.random() < prob) {
+      g.bases[from] = r;
+      g.bases[from - 1] = null;
+      say("stealGood", { F: r.nick });
+      pushBanner("STOLEN BASE!", 1.4, r.nick + " swipes " + (from === 1 ? "second" : "third"));
+      if (stealingTeamIsHuman) { addMojo(0.12); BYB.SFX.cheer(false); }
+    } else {
+      g.bases[from - 1] = null;
+      g.outs++;
+      say("stealBad", { F: r.nick });
+      pushBanner("CAUGHT STEALING!", 1.4, catcher.nick + " guns down " + r.nick);
+      if (!stealingTeamIsHuman) { addMojo(0.15); BYB.SFX.cheer(false); }
+      else BYB.SFX.groan();
+      if (g.outs >= 3) { endHalfInning(); return; }
+    }
+    g.state = "banner";
+  }
+
+  g.attemptSteal = function () {
+    if (!g.canSteal()) return;
+    resolveSteal(leadStealer());
+  };
 
   function nextBatter() {
     battingTeam().lineup++;
@@ -455,9 +500,16 @@ BYB.Game = function (playerKids, cpuKids, innings) {
 
   function resolveCatch(play, best, runnersOn, res) {
     var b = play.batter;
+    // Butterfingers: low-fielding kids drop some catchable balls
+    if (Math.random() < (11 - best.kid.fld) * 0.013) {
+      return resolveDrop(play, best, runnersOn);
+    }
     play.type = res.la < 12 ? "lineout" : "flyout";
     play.outsAdded = 1;
     play.events.push({ t: best.t, type: "catch", pos: best.pos });
+    // batter runs it out anyway — kids always do
+    play.runnerMoves.push({ kid: b, from: 0, to: 1, t0: 0.1,
+                            t1: 0.3 + F.base / runSpd(b), out: true, outT: best.t });
     play.info = (res.la < 12 ? "LINED OUT to " : "CAUGHT by ") + best.kid.nick;
     say("flyout", { B: b.nick, F: best.kid.nick });
     var endT = best.t + 1.0;
@@ -490,6 +542,34 @@ BYB.Game = function (playerKids, cpuKids, innings) {
       play.newBases[i] = r;
     });
     play.duration = endT + 0.6;
+    return play;
+  }
+
+  // A dropped fly ball: everybody's safe and the announcer has a field day
+  function resolveDrop(play, best, runnersOn) {
+    var b = play.batter;
+    play.type = "error";
+    play.events.push({ t: best.t, type: "drop" });
+    play.events.push({ t: best.t + 0.8, type: "field", pos: best.pos });
+    var bases = best.y > 120 ? 2 : 1;
+    var arriveT = 0.3 + bases * F.base / runSpd(b);
+    play.runnerMoves.push({ kid: b, from: 0, to: bases, t0: 0.1, t1: arriveT });
+    play.newBases[bases - 1] = b;
+    play.info = "DROPPED IT! Error on " + best.kid.nick;
+    say("error", { F: best.kid.nick });
+    var endT = Math.max(arriveT, best.t + 1.2);
+    runnersOn.forEach(function (r, i) {
+      if (!r) return;
+      var from = i + 1;
+      var to = Math.min(4, from + bases);
+      while (to < 4 && play.newBases[to - 1]) to++;
+      var t1r = 0.15 + (to - from) * F.base / runSpd(r);
+      play.runnerMoves.push({ kid: r, from: from, to: to, t0: 0.15, t1: t1r });
+      if (to >= 4) play.runs++;
+      else play.newBases[to - 1] = r;
+      endT = Math.max(endT, t1r);
+    });
+    play.duration = endT + 1.2;
     return play;
   }
 
@@ -548,7 +628,19 @@ BYB.Game = function (playerKids, cpuKids, innings) {
         }
       }
 
-      // Throw to first
+      // Throw to first — unless the throw sails into the rose bushes
+      if (throw1 < t1 - 0.04 && Math.random() < (11 - best.kid.arm) * 0.012) {
+        play.type = "error";
+        play.outsAdded = 0;
+        play.runnerMoves.push({ kid: b, from: 0, to: 1, t0: 0.1, t1: t1 });
+        play.newBases[0] = b;
+        play.info = "WILD THROW! Error on " + best.kid.nick;
+        say("error", { F: best.kid.nick });
+        play.throwChain = [{ t0: tg + 0.25, from: pg, to: [BYB.BASES[1][0] + 14, BYB.BASES[1][1] + 10], t1: throw1 }];
+        advanceTrailing(play, runnersOn, [0], tg);
+        play.duration = Math.max(t1, throw1) + 1.4;
+        return play;
+      }
       if (throw1 < t1 - 0.04) {
         play.type = "groundout";
         play.outsAdded = 1;
@@ -576,12 +668,19 @@ BYB.Game = function (playerKids, cpuKids, innings) {
     }
 
     // ---- Outfield hit ----
+    // Occasionally the neighborhood squirrel makes off with the ball
+    var squirrel = Math.random() < 0.045;
+    if (squirrel) {
+      play.squirrel = { t0: tg, x: pg.x, y: pg.y };
+      play.events.push({ t: tg, type: "squirrel" });
+    }
     // pick-up + wind-up before the relay comes back in
-    var relayT = tg + 1.2 + dist(pg, baseXY(2)) / armSpd(best.kid);
+    var relayT = tg + 1.2 + (squirrel ? 1.8 : 0) + dist(pg, baseXY(2)) / armSpd(best.kid);
     var bases = 1;
     var t2 = 0.3 + 2 * F.base / batSpd, t3 = 0.3 + 3 * F.base / batSpd;
     if (t2 < relayT + 0.8) bases = 2;
     if (t3 < relayT + 0.4 && bases === 2) bases = 3;
+    if (squirrel) bases = Math.min(3, bases + 1);
     // A dash of daring for fast kids
     if (bases === 1 && b.spd >= 8 && t2 < relayT + 1.4 && Math.random() < 0.4) bases = 2;
 
@@ -591,14 +690,14 @@ BYB.Game = function (playerKids, cpuKids, innings) {
     var arriveT = 0.3 + bases * F.base / batSpd;
     play.runnerMoves.push({ kid: b, from: 0, to: bases, t0: 0.1, t1: arriveT });
     play.newBases[bases - 1] = b;
-    play.info = play.type.toUpperCase() + "! " + b.nick;
-    say(play.type, { B: b.nick });
+    play.info = squirrel ? "SQUIRREL! Everybody runs!" : play.type.toUpperCase() + "! " + b.nick;
+    if (squirrel) say("squirrel", {}); else say(play.type, { B: b.nick });
 
     var endT = Math.max(arriveT, relayT);
     runnersOn.forEach(function (r, i) {
       if (!r) return;
       var from = i + 1;
-      var extra = (r.spd >= 6 && tg > 1.5) || bases >= 2 ? 1 : 0;
+      var extra = ((r.spd >= 6 && tg > 1.5) || bases >= 2 ? 1 : 0) + (squirrel ? 1 : 0);
       var to = Math.min(4, from + bases + extra);
       // Don't pass the batter or another runner
       while (to < 4 && play.newBases[to - 1]) to++;
@@ -690,6 +789,15 @@ BYB.Game = function (playerKids, cpuKids, innings) {
       return;
     }
 
+    if (g.state === "pitchAim" && g.cpuStealT > 0) {
+      g.cpuStealT -= dt;
+      if (g.cpuStealT <= 0) {
+        var lead = leadStealer();
+        if (lead) resolveSteal(lead);
+      }
+      return;
+    }
+
     if (g.state === "pitch") {
       var p = g.pitch;
       p.t += dt;
@@ -713,6 +821,8 @@ BYB.Game = function (playerKids, cpuKids, innings) {
         if (e.type === "catch" || e.type === "field") BYB.SFX.pop();
         if (e.type === "out") BYB.SFX.ding();
         if (e.type === "homer") { BYB.SFX.cheer(true); g.shake = 0.5; }
+        if (e.type === "drop") BYB.SFX.groan();
+        if (e.type === "squirrel") { BYB.SFX.whiff(); BYB.SFX.ding(); }
       });
       if (g.liveT >= g.play.duration) {
         g.state = "banner";
