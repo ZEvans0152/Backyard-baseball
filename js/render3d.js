@@ -63,8 +63,37 @@ BYB.Render3D = (function () {
     buildReticle();
     buildSwingRing();
     buildBatFlip();
+    buildTrail();
     buildSquirrel();
     return true;
+  }
+
+  // fading streak behind every pitch, colored by pitch type
+  var trailBalls = [];
+  function buildTrail() {
+    for (var i = 0; i < 9; i++) {
+      var m = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 }));
+      m.visible = false;
+      scene.add(m);
+      trailBalls.push(m);
+    }
+  }
+  function updateTrail(g) {
+    var show = g.state === "pitch" && g.pitch && g.pitch.t > 0.02;
+    trailBalls.forEach(function (m, i) {
+      if (!show) { m.visible = false; return; }
+      var p = g.pitch;
+      var tt = Math.max(0, p.t - (i + 1) * 0.017);
+      var pos = g.pitchPos(p, tt);
+      m.visible = true;
+      m.position.copy(toWorld(pos.x, pos.d, pos.z));
+      var s = 1 - i / 10;
+      m.scale.set(s, s, s);
+      if (p.spec.fx === "rainbow") m.material.color.setHSL(((performance.now() / 300) + i * 0.1) % 1, 1, 0.6);
+      else m.material.color.setHex(p.spec.trail || 0xffffff);
+      m.material.opacity = (p.spec.special ? 0.55 : 0.3) * (1 - i / 9);
+    });
   }
 
   function mat(color, rough) {
@@ -534,22 +563,53 @@ BYB.Render3D = (function () {
       }
     }
     if (opts.windup !== undefined && opts.windup > 0) {
-      // Full delivery: knee comes up, arm winds back over the top, then whips through
+      // Full delivery, styled per pitch: knee up, arm path, then the whip
       var w = BYB.clamp(opts.windup, 0, 1);
+      var style = opts.windupStyle || "power";
       var kick = Math.sin(Math.min(w, 0.6) / 0.6 * Math.PI);
-      u.legs[0].rotation.x = -1.5 * kick;                       // leg kick
-      u.legs[1].rotation.x = 0.25 * kick;                       // push off the rubber
-      if (w < 0.72) {
-        u.arms[1].rotation.x = -0.4 - (w / 0.72) * 2.5;         // wind back over the top
-        u.arms[0].rotation.x = 0.5 * (w / 0.72);                // glove arm tucks
+      if (style === "moon") kick = Math.sin(Math.min(w, 0.75) / 0.75 * Math.PI) * 1.25;
+      if (style === "off") kick *= 0.6;
+      u.legs[0].rotation.x = -1.5 * kick;
+      u.legs[1].rotation.x = 0.25 * kick;
+
+      if (style === "loop") {
+        // big loopy arm circle for breaking balls
+        u.arms[1].rotation.x = -0.4 - w * Math.PI * 2;
+        u.arms[0].rotation.x = 0.4 * Math.sin(w * Math.PI);
+      } else if (style === "wild") {
+        // crazy ball: both arms windmill opposite ways
+        u.arms[1].rotation.x = -0.4 - w * Math.PI * 2.5;
+        u.arms[0].rotation.x = 0.4 + w * Math.PI * 2.5;
+      } else if (style === "moon") {
+        // floater: slow exaggerated windmill, looking to the sky
+        u.arms[1].rotation.x = -0.2 - w * Math.PI * 1.5;
+        u.arms[0].rotation.x = -0.6 * w;
+        u.head.rotation.x = -0.3 * Math.sin(w * Math.PI);
+      } else if (style === "off") {
+        // changeup: same arm as a fastball... but everything hesitates
+        var wo = w < 0.5 ? w * 0.7 : 0.35 + (w - 0.5) * 1.3;
+        if (wo < 0.72) {
+          u.arms[1].rotation.x = -0.4 - (wo / 0.72) * 2.5;
+          u.arms[0].rotation.x = 0.5 * (wo / 0.72);
+        } else {
+          u.arms[1].rotation.x = -2.9 + ((wo - 0.72) / 0.28) * 4.3;
+          u.arms[0].rotation.x = 0.5 - ((wo - 0.72) / 0.28) * 0.9;
+        }
       } else {
-        var whip = (w - 0.72) / 0.28;
-        u.arms[1].rotation.x = -2.9 + whip * 4.3;               // arm whips through
-        u.arms[0].rotation.x = 0.5 - whip * 0.9;
+        // power: over the top, hard
+        if (w < 0.72) {
+          u.arms[1].rotation.x = -0.4 - (w / 0.72) * 2.5;
+          u.arms[0].rotation.x = 0.5 * (w / 0.72);
+        } else {
+          var whip = (w - 0.72) / 0.28;
+          u.arms[1].rotation.x = -2.9 + whip * 4.3;
+          u.arms[0].rotation.x = 0.5 - whip * 0.9;
+        }
       }
-      gp.rotation.z = -0.12 * kick;                             // little body lean
+      gp.rotation.z = -0.12 * kick * (style === "moon" ? 1.6 : 1);
     } else {
       gp.rotation.z = 0;
+      if (u.head) u.head.rotation.x = 0;
     }
     if (opts.followThru !== undefined) {
       // just after release: arm finishes low, body squares up
@@ -614,7 +674,7 @@ BYB.Render3D = (function () {
       if (isPitcher) {
         // real delivery progress: CPU windup timer or the player's click-to-release
         if (g.state === "windup") windup = 1 - g.windupT / Math.max(0.01, g.windupTotal);
-        if (g.state === "delivery") windup = 1 - g.deliveryT / 0.55;
+        if (g.state === "delivery") windup = 1 - g.deliveryT / Math.max(0.01, g.deliveryTotal || 0.55);
         if (g.state === "pitch" && g.pitch && g.pitch.t < 0.3) followThru = g.pitch.t / 0.3;
       }
       poseKid(gp, {
@@ -623,6 +683,7 @@ BYB.Render3D = (function () {
         glove: true,
         facing: faceToward(wp, v3(0, 0, 0)),
         windup: windup,
+        windupStyle: g.windupType ? BYB.PITCHES[g.windupType].style : "power",
         followThru: followThru,
       });
       if (!isBat) labelKid(gp, kid, pos);
@@ -761,6 +822,7 @@ BYB.Render3D = (function () {
     }
 
     updateFireworks(g, dt || 0.016);
+    updateTrail(g);
 
     // camera
     if (isBat) {

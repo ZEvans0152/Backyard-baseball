@@ -57,7 +57,18 @@ BYB.UI = (function () {
       BYB.SFX.ding();
       $("season").classList.add("hidden");
       onGameStart(next.myKids, next.oppKids, next.innings,
-                  { homeName: next.oppName, season: true, champ: next.champ });
+                  { homeName: next.oppName, season: true, champ: next.champ,
+                    pitcherName: next.pitcherName });
+    });
+    $("btn-edit-lineup").addEventListener("click", function () {
+      var s = BYB.Season.get();
+      if (!s) return;
+      $("season").classList.add("hidden");
+      var order = (s.myOrder || s.myTeam).map(BYB.Season.kidByName);
+      showLineupEditor(order, s.myPitcher, function (names, pName) {
+        BYB.Season.setLineup(names, pName);
+        showSeasonHub();
+      });
     });
     $("btn-abandon").addEventListener("click", function () {
       BYB.Season.clear();
@@ -144,15 +155,71 @@ BYB.UI = (function () {
           draftEl.classList.add("hidden");
           if (mode === "season") {
             BYB.Season.newSeason(mine, innings);
-            showSeasonHub();
+            var s = BYB.Season.get();
+            showLineupEditor(mine, s.myPitcher, function (names, pName) {
+              BYB.Season.setLineup(names, pName);
+              showSeasonHub();
+            });
           } else {
-            onGameStart(mine, theirs, innings, {});
+            var bestArm = mine.slice().sort(function (a, b) { return b.pit - a.pit; })[0];
+            showLineupEditor(mine, bestArm.name, function (names, pName) {
+              var ordered = names.map(BYB.Season.kidByName);
+              onGameStart(ordered, theirs, innings, { pitcherName: pName });
+            });
           }
         }, 700);
       }
     }
 
     refresh();
+  }
+
+  // ---------- lineup editor ----------
+  function showLineupEditor(kids, pitcherName, done) {
+    var el = $("lineup"), rowsEl = $("lineup-rows");
+    el.classList.remove("hidden");
+    var order = kids.slice();
+    var pitcher = pitcherName || order[0].name;
+
+    function render() {
+      rowsEl.innerHTML = "";
+      order.forEach(function (k, i) {
+        var row = document.createElement("div");
+        row.className = "lu-row";
+        row.innerHTML =
+          '<span class="lu-ord">' + (i + 1) + '</span>' +
+          '<span class="lu-name">“' + k.nick + '” ' + k.name + '</span>' +
+          '<span class="lu-stats">POW ' + k.pow + ' CON ' + k.con + ' SPD ' + k.spd + ' PIT ' + k.pit + '</span>';
+        var up = document.createElement("button");
+        up.textContent = "▲";
+        up.disabled = i === 0;
+        up.addEventListener("click", function () {
+          order.splice(i - 1, 0, order.splice(i, 1)[0]);
+          render();
+        });
+        var down = document.createElement("button");
+        down.textContent = "▼";
+        down.disabled = i === order.length - 1;
+        down.addEventListener("click", function () {
+          order.splice(i + 1, 0, order.splice(i, 1)[0]);
+          render();
+        });
+        var p = document.createElement("button");
+        p.className = "lu-pitch" + (pitcher === k.name ? " on" : "");
+        p.textContent = pitcher === k.name ? "⚾ PITCHER" : "⚾";
+        p.title = "Make " + k.nick + " the starting pitcher";
+        p.addEventListener("click", function () { pitcher = k.name; render(); });
+        row.appendChild(up); row.appendChild(down); row.appendChild(p);
+        rowsEl.appendChild(row);
+      });
+    }
+    render();
+
+    $("btn-lineup-done").onclick = function () {
+      BYB.SFX.ding();
+      el.classList.add("hidden");
+      done(order.map(function (k) { return k.name; }), pitcher);
+    };
   }
 
   // ---------- season hub ----------

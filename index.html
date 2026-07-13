@@ -64,6 +64,14 @@
       </div>
     </div>
 
+    <!-- Lineup editor overlay -->
+    <div id="lineup" class="overlay hidden">
+      <h2>SET YOUR LINEUP</h2>
+      <p class="lineup-sub">Batting order top to bottom — use ▲▼ to shuffle. Tap the ⚾ to pick your starting pitcher.</p>
+      <div id="lineup-rows"></div>
+      <button id="btn-lineup-done" class="big-btn">LOOKS GOOD — LET'S GO!</button>
+    </div>
+
     <!-- Season hub overlay -->
     <div id="season" class="overlay hidden">
       <h2 id="season-title">SEASON</h2>
@@ -80,7 +88,10 @@
         </div>
       </div>
       <button id="btn-next-game" class="big-btn">PLAY NEXT GAME</button>
-      <button id="btn-abandon" class="small-btn">Quit season</button>
+      <div class="menu-row">
+        <button id="btn-edit-lineup" class="small-btn">Edit lineup &amp; pitcher</button>
+        <button id="btn-abandon" class="small-btn">Quit season</button>
+      </div>
     </div>
 
     <!-- Game over overlay -->
