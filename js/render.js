@@ -1,0 +1,625 @@
+/* Canvas renderer: batting view (behind the plate), field view (live plays), HUD & FX. */
+var BYB = window.BYB || (window.BYB = {});
+
+BYB.Render = (function () {
+  var W = 960, H = 600;
+  var Z = BYB.ZONE, F = BYB.FIELD;
+
+  // --- batting-view perspective ---
+  var CX = 480, HORIZON = 205, PLATE_Y = 520, PPF = 38, K = 12;
+  function persp(d) { return K / (K + d); }
+  function groundY(d) { return HORIZON + (PLATE_Y - HORIZON) * persp(d); }
+  function sx(x, d) { return CX + x * PPF * persp(d); }
+  function sy(z, d) { return groundY(d) - z * PPF * persp(d); }
+
+  // --- field-view mapping ---
+  var FX0 = 480, FY0 = 556, FS = 1.95;
+  function fx(x) { return FX0 + x * FS; }
+  function fy(y) { return FY0 - y * FS; }
+
+  function screenToAim(mx, my) {
+    return {
+      x: BYB.clamp((mx - CX) / PPF, -2.2, 2.2),
+      z: BYB.clamp((PLATE_Y - my) / PPF, 0.4, 4.6),
+    };
+  }
+
+  // ---------------- kids ----------------
+  function drawKid(ctx, x, y, s, kid, opts) {
+    opts = opts || {};
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s, s);
+    // legs
+    ctx.fillStyle = "#3b3b6d";
+    ctx.fillRect(-7, -18, 5, 18);
+    ctx.fillRect(2, -18, 5, 18);
+    // body
+    ctx.fillStyle = kid.shirt;
+    ctx.fillRect(-9, -40, 18, 24);
+    // arms
+    ctx.strokeStyle = kid.skin; ctx.lineWidth = 4; ctx.lineCap = "round";
+    if (!opts.noArms) {
+      ctx.beginPath(); ctx.moveTo(-9, -36); ctx.lineTo(-15, -24); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(9, -36); ctx.lineTo(15, -24); ctx.stroke();
+    }
+    // head
+    ctx.fillStyle = kid.skin;
+    ctx.beginPath(); ctx.arc(0, -49, 9, 0, Math.PI * 2); ctx.fill();
+    // cap
+    ctx.fillStyle = shade(kid.shirt, -25);
+    ctx.beginPath(); ctx.arc(0, -51, 9, Math.PI, 0); ctx.fill();
+    ctx.fillRect(-9, -52, 18, 3);
+    ctx.restore();
+  }
+
+  function shade(hex, amt) {
+    var n = parseInt(hex.slice(1), 16);
+    var r = BYB.clamp((n >> 16) + amt, 0, 255);
+    var gg = BYB.clamp(((n >> 8) & 255) + amt, 0, 255);
+    var b = BYB.clamp((n & 255) + amt, 0, 255);
+    return "rgb(" + r + "," + gg + "," + b + ")";
+  }
+
+  // ---------------- batting view ----------------
+  function drawBackyard(ctx, g) {
+    // sky
+    var sky = ctx.createLinearGradient(0, 0, 0, HORIZON + 40);
+    sky.addColorStop(0, "#5db4e8");
+    sky.addColorStop(1, "#bfe6f5");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, HORIZON + 40);
+    // sun
+    ctx.fillStyle = "#ffe680";
+    ctx.beginPath(); ctx.arc(830, 60, 34, 0, Math.PI * 2); ctx.fill();
+    // clouds
+    ctx.fillStyle = "rgba(255,255,255,.85)";
+    [[140, 60, 1], [420, 95, 0.7], [680, 45, 0.9]].forEach(function (c) {
+      ctx.beginPath();
+      ctx.arc(c[0], c[1], 22 * c[2], 0, Math.PI * 2);
+      ctx.arc(c[0] + 24 * c[2], c[1] - 8 * c[2], 18 * c[2], 0, Math.PI * 2);
+      ctx.arc(c[0] + 48 * c[2], c[1], 20 * c[2], 0, Math.PI * 2);
+      ctx.fill();
+    });
+    // distant houses
+    var hs = [[40, "#d98e73"], [190, "#8ea9c9"], [640, "#c9b78e"], [790, "#9cc98e"]];
+    hs.forEach(function (h) {
+      var x = h[0];
+      ctx.fillStyle = h[1];
+      ctx.fillRect(x, HORIZON - 52, 90, 52);
+      ctx.fillStyle = "#7d4a3a";
+      ctx.beginPath();
+      ctx.moveTo(x - 8, HORIZON - 52); ctx.lineTo(x + 45, HORIZON - 84); ctx.lineTo(x + 98, HORIZON - 52);
+      ctx.fill();
+      ctx.fillStyle = "#fff8dc";
+      ctx.fillRect(x + 12, HORIZON - 40, 16, 16);
+      ctx.fillRect(x + 58, HORIZON - 40, 16, 16);
+    });
+    // big tree left
+    ctx.fillStyle = "#6d4c2f";
+    ctx.fillRect(320, HORIZON - 60, 14, 60);
+    ctx.fillStyle = "#3e7c3a";
+    ctx.beginPath();
+    ctx.arc(327, HORIZON - 78, 38, 0, Math.PI * 2);
+    ctx.arc(300, HORIZON - 58, 26, 0, Math.PI * 2);
+    ctx.arc(354, HORIZON - 58, 26, 0, Math.PI * 2);
+    ctx.fill();
+    // wooden fence along horizon
+    ctx.fillStyle = "#a8794f";
+    ctx.fillRect(0, HORIZON - 14, W, 16);
+    ctx.fillStyle = "#8f6540";
+    for (var i = 0; i < W; i += 26) ctx.fillRect(i, HORIZON - 16, 22, 20);
+    // grass
+    var gr = ctx.createLinearGradient(0, HORIZON, 0, H);
+    gr.addColorStop(0, "#79b95a");
+    gr.addColorStop(1, "#8ed164");
+    ctx.fillStyle = gr;
+    ctx.fillRect(0, HORIZON + 4, W, H - HORIZON);
+    // mowing stripes converging toward mound
+    ctx.strokeStyle = "rgba(255,255,255,.07)";
+    ctx.lineWidth = 26;
+    for (var s = -3; s <= 3; s++) {
+      ctx.beginPath();
+      ctx.moveTo(CX + s * 40, HORIZON + 8);
+      ctx.lineTo(CX + s * 210, H);
+      ctx.stroke();
+    }
+    // dirt mound
+    var mgy = groundY(F.mound), mp = persp(F.mound);
+    ctx.fillStyle = "#c49058";
+    ctx.beginPath();
+    ctx.ellipse(CX, mgy + 4, 90 * mp * PPF / 6, 26 * mp * PPF / 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // home plate dirt circle
+    ctx.fillStyle = "#c49058";
+    ctx.beginPath();
+    ctx.ellipse(CX, PLATE_Y + 16, 150, 42, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // plate
+    ctx.fillStyle = "#f4f4f4";
+    ctx.beginPath();
+    ctx.moveTo(CX - 26, PLATE_Y + 8); ctx.lineTo(CX + 26, PLATE_Y + 8);
+    ctx.lineTo(CX + 26, PLATE_Y + 18); ctx.lineTo(CX, PLATE_Y + 26); ctx.lineTo(CX - 26, PLATE_Y + 18);
+    ctx.fill();
+  }
+
+  function drawZone(ctx, g) {
+    var x0 = sx(Z.left, 0), x1 = sx(Z.right, 0);
+    var y0 = sy(Z.top, 0), y1 = sy(Z.bot, 0);
+    ctx.strokeStyle = "rgba(255,255,255,.75)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(255,255,255,.08)";
+    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    // 3x3 grid
+    ctx.strokeStyle = "rgba(255,255,255,.18)";
+    ctx.lineWidth = 1;
+    for (var i = 1; i < 3; i++) {
+      ctx.beginPath();
+      ctx.moveTo(x0 + (x1 - x0) * i / 3, y0); ctx.lineTo(x0 + (x1 - x0) * i / 3, y1); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x0, y0 + (y1 - y0) * i / 3); ctx.lineTo(x1, y0 + (y1 - y0) * i / 3); ctx.stroke();
+    }
+  }
+
+  function drawBatView(ctx, g) {
+    drawBackyard(ctx, g);
+
+    // pitcher on mound
+    var mp = persp(F.mound), mgy = groundY(F.mound);
+    var pk = g.pitcher();
+    var wind = (g.state === "windup") ? Math.sin(Date.now() / 90) * 2 : 0;
+    drawKid(ctx, CX + wind, mgy + 2, mp * 2.6, pk);
+
+    drawZone(ctx, g);
+
+    // batter beside the plate
+    var bk = g.batter();
+    var bx = CX - 95, by = PLATE_Y + 10;
+    drawKid(ctx, bx, by, 2.1, bk, { noArms: true });
+    // bat
+    ctx.save();
+    ctx.translate(bx + 10, by - 74);
+    var ang = -0.9;                                 // cocked
+    if (g.swing) {
+      var st = BYB.clamp(g.swing.t / 0.13, 0, 1);
+      ang = -0.9 + st * 2.6;                        // swings across the zone
+    }
+    ctx.rotate(ang);
+    ctx.strokeStyle = "#c8945a"; ctx.lineWidth = 7; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(62, -8); ctx.stroke();
+    ctx.restore();
+    // batter arms toward bat
+    ctx.strokeStyle = bk.skin; ctx.lineWidth = 8; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(bx - 6, by - 78); ctx.lineTo(bx + 10, by - 74); ctx.stroke();
+
+    // pitch ball
+    if (g.state === "pitch" && g.pitch) {
+      var p = g.pitch;
+      var pos = g.pitchPos(p, p.t);
+      if (pos.d >= -2) {
+        var pp = persp(Math.max(0, pos.d));
+        var bxx = sx(pos.x, Math.max(0, pos.d));
+        var byy = sy(pos.z, Math.max(0, pos.d));
+        var r = 1.5 + 9.5 * pp;
+        if (p.inferno) {
+          for (var i = 0; i < 5; i++) {
+            ctx.fillStyle = "rgba(255," + (120 + i * 25) + ",0," + (0.5 - i * 0.09) + ")";
+            var back = g.pitchPos(p, Math.max(0, p.t - 0.02 * (i + 1)));
+            ctx.beginPath();
+            ctx.arc(sx(back.x, back.d), sy(back.z, back.d), r * (1.3 - i * 0.15), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.fillStyle = "#fff";
+        ctx.beginPath(); ctx.arc(bxx, byy, r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#d33"; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(bxx, byy, r * 0.6, -0.6, 0.9); ctx.stroke();
+      }
+    }
+
+    // aiming reticle + pitch picker when player pitches
+    if (g.state === "pitchAim") {
+      var ax = sx(g.aim.x, 0), ay = sy(g.aim.z, 0);
+      ctx.strokeStyle = "#ffd23f"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(ax, ay, 12, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(ax - 18, ay); ctx.lineTo(ax + 18, ay); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(ax, ay - 18); ctx.lineTo(ax, ay + 18); ctx.stroke();
+      drawPitchPicker(ctx, g);
+    }
+    if (g.state === "windup" || (g.state === "pitch" && g.playerBatting())) {
+      drawBatterHelp(ctx, g);
+    }
+  }
+
+  function drawPitchPicker(ctx, g) {
+    var keys = ["fastball", "curveball", "changeup"];
+    ctx.font = "bold 13px 'Trebuchet MS'";
+    keys.forEach(function (k, i) {
+      var spec = BYB.PITCHES[k];
+      var y = 430 + i * 34;
+      ctx.fillStyle = g.pitchSel === k ? "#ffd23f" : "rgba(0,0,0,.45)";
+      ctx.fillRect(16, y, 132, 28);
+      ctx.fillStyle = g.pitchSel === k ? "#333" : "#fff";
+      ctx.fillText("[" + spec.key + "] " + spec.label, 26, y + 19);
+    });
+    if (g.mojoArmed) {
+      ctx.fillStyle = "#ff5722";
+      ctx.fillRect(16, 430 - 34, 132, 28);
+      ctx.fillStyle = "#fff";
+      ctx.fillText("INFERNO ARMED!", 26, 430 - 15);
+    }
+    ctx.fillStyle = "rgba(255,255,255,.85)";
+    ctx.font = "12px 'Trebuchet MS'";
+    ctx.fillText("Aim with mouse — click to pitch", 16, 540);
+    // fatigue bar
+    var fat = BYB.clamp(g.fatigue[g.half === "top" ? 1 : 0], 0, 1);
+    ctx.fillStyle = "rgba(0,0,0,.4)"; ctx.fillRect(16, 552, 132, 10);
+    ctx.fillStyle = fat > 0.6 ? "#e74c3c" : "#7ec850";
+    ctx.fillRect(16, 552, 132 * (1 - fat), 10);
+    ctx.fillStyle = "#fff"; ctx.font = "10px 'Trebuchet MS'";
+    ctx.fillText("ARM STRENGTH", 40, 561);
+  }
+
+  function drawBatterHelp(ctx, g) {
+    ctx.fillStyle = "rgba(255,255,255,.85)";
+    ctx.font = "12px 'Trebuchet MS'";
+    ctx.fillText("SPACE / click = swing   •   hold SHIFT = power swing", 16, 540);
+    if (g.powerHeld) {
+      ctx.fillStyle = "#ff9800";
+      ctx.font = "bold 14px 'Trebuchet MS'";
+      ctx.fillText("POWER SWING READY", 16, 520);
+    }
+    if (g.mojoArmed) {
+      ctx.fillStyle = "#ff5722";
+      ctx.font = "bold 14px 'Trebuchet MS'";
+      ctx.fillText("MEGA SWING ARMED!", 16, 500);
+    }
+  }
+
+  // ---------------- field view ----------------
+  function drawFieldView(ctx, g) {
+    // grass
+    var gr = ctx.createLinearGradient(0, 0, 0, H);
+    gr.addColorStop(0, "#6fae51");
+    gr.addColorStop(1, "#8ed164");
+    ctx.fillStyle = gr;
+    ctx.fillRect(0, 0, W, H);
+    // checkerboard mow pattern
+    ctx.fillStyle = "rgba(255,255,255,.045)";
+    for (var i = 0; i < 12; i++)
+      for (var j = 0; j < 8; j++)
+        if ((i + j) % 2 === 0) ctx.fillRect(i * 80, j * 75, 80, 75);
+
+    // fence arc
+    ctx.strokeStyle = "#8f6540";
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    for (var a = -46; a <= 46; a += 2) {
+      var rad = a * Math.PI / 180;
+      var d = BYB.PHYS.fenceAt(Math.sin(rad), Math.cos(rad));
+      var px = fx(Math.sin(rad) * d), py = fy(Math.cos(rad) * d);
+      if (a === -46) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // foul lines
+    ctx.strokeStyle = "rgba(255,255,255,.8)";
+    ctx.lineWidth = 3;
+    var lineLen = F.fenceDistLine;
+    ctx.beginPath(); ctx.moveTo(fx(0), fy(0));
+    ctx.lineTo(fx(Math.sin(Math.PI / 4) * lineLen), fy(Math.cos(Math.PI / 4) * lineLen)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(fx(0), fy(0));
+    ctx.lineTo(fx(-Math.sin(Math.PI / 4) * lineLen), fy(Math.cos(Math.PI / 4) * lineLen)); ctx.stroke();
+
+    // infield dirt
+    ctx.fillStyle = "#c49058";
+    ctx.beginPath();
+    var bd = F.base / Math.SQRT2;
+    ctx.moveTo(fx(0), fy(-8));
+    ctx.lineTo(fx(bd + 14), fy(bd + 6));
+    ctx.lineTo(fx(0), fy(2 * bd + 18));
+    ctx.lineTo(fx(-bd - 14), fy(bd + 6));
+    ctx.closePath();
+    ctx.fill();
+    // infield grass diamond
+    ctx.fillStyle = "#7cc158";
+    ctx.beginPath();
+    ctx.moveTo(fx(0), fy(10));
+    ctx.lineTo(fx(bd - 9), fy(bd));
+    ctx.lineTo(fx(0), fy(2 * bd - 10));
+    ctx.lineTo(fx(-bd + 9), fy(bd));
+    ctx.closePath();
+    ctx.fill();
+    // mound + bases
+    ctx.fillStyle = "#b5824e";
+    ctx.beginPath(); ctx.arc(fx(0), fy(F.mound), 9, 0, Math.PI * 2); ctx.fill();
+    for (var bI = 0; bI < 4; bI++) {
+      var bxy = BYB.BASES[bI];
+      ctx.save();
+      ctx.translate(fx(bxy[0]), fy(bxy[1]));
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(-5, -5, 10, 10);
+      ctx.restore();
+    }
+
+    var play = g.play;
+    var t = g.liveT || 0;
+
+    // fielders
+    var ft = g.fieldingTeam();
+    Object.keys(F.positions).forEach(function (pos) {
+      var kid = ft.kids[ft.posMap[pos]];
+      var p0 = F.positions[pos];
+      var px = p0[0], py = p0[1];
+      if (play) play.fielderMoves.forEach(function (m) {
+        if (m.pos !== pos) return;
+        var pr = BYB.clamp((t - m.t0) / Math.max(0.01, m.t1 - m.t0), 0, 1);
+        px = m.from[0] + (m.to[0] - m.from[0]) * pr;
+        py = m.from[1] + (m.to[1] - m.from[1]) * pr;
+      });
+      drawDot(ctx, fx(px), fy(py), kid, pos);
+    });
+
+    // runners
+    if (play) {
+      play.runnerMoves.forEach(function (m) {
+        var pos = runnerPos(m, t);
+        var isOut = m.out && t > m.outT;
+        drawDot(ctx, fx(pos[0]), fy(pos[1]), m.kid, null, true, isOut);
+      });
+    }
+    // standing runners not moving this play
+    g.bases.forEach(function (r, i) {
+      if (!r) return;
+      if (play && play.runnerMoves.some(function (m) { return m.kid === r; })) return;
+      var bxy = BYB.BASES[i + 1];
+      drawDot(ctx, fx(bxy[0]), fy(bxy[1]) - 6, r, null, true, false);
+    });
+
+    // ball
+    if (play) {
+      var bp = ballPos(play, t);
+      if (bp) {
+        // shadow
+        ctx.fillStyle = "rgba(0,0,0,.25)";
+        ctx.beginPath();
+        ctx.ellipse(fx(bp.x), fy(bp.y), 4, 2.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.strokeStyle = "#999";
+        ctx.beginPath();
+        ctx.arc(fx(bp.x), fy(bp.y) - bp.z * FS * 0.55, 4 + Math.min(4, bp.z * 0.06), 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+      }
+      // OUT / SAFE flashes
+      play.events.forEach(function (e) {
+        if (e.type === "out" && t > e.t && t < e.t + 0.9) {
+          var xy = BYB.BASES[e.base % 4];
+          ctx.font = "bold 22px 'Trebuchet MS'";
+          ctx.fillStyle = "#ff3b30";
+          ctx.strokeStyle = "#fff"; ctx.lineWidth = 4;
+          ctx.strokeText("OUT!", fx(xy[0]) + 10, fy(xy[1]) - 12);
+          ctx.fillText("OUT!", fx(xy[0]) + 10, fy(xy[1]) - 12);
+        }
+      });
+    }
+  }
+
+  function runnerPos(m, t) {
+    var pr = BYB.clamp((t - m.t0) / Math.max(0.01, m.t1 - m.t0), 0, 1);
+    var total = (m.to - m.from) * F.base;
+    var distRun = pr * total;
+    var seg = Math.min(m.to - 1, m.from + Math.floor(distRun / F.base));
+    var into = distRun - (seg - m.from) * F.base;
+    var a = BYB.BASES[seg % 4], b = BYB.BASES[(seg + 1) % 4];
+    var f = BYB.clamp(into / F.base, 0, 1);
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+  }
+
+  function ballPos(play, t) {
+    // throw chain segments override path
+    if (play.throwChain) {
+      for (var i = play.throwChain.length - 1; i >= 0; i--) {
+        var c = play.throwChain[i];
+        if (t >= c.t0) {
+          var pr = BYB.clamp((t - c.t0) / Math.max(0.01, c.t1 - c.t0), 0, 1);
+          var ax = c.from.x !== undefined ? c.from.x : c.from[0];
+          var ay = c.from.y !== undefined ? c.from.y : c.from[1];
+          var bx = c.to.x !== undefined ? c.to.x : c.to[0];
+          var by = c.to.y !== undefined ? c.to.y : c.to[1];
+          return { x: ax + (bx - ax) * pr, y: ay + (by - ay) * pr,
+                   z: 4 + Math.sin(pr * Math.PI) * 8 };
+        }
+      }
+    }
+    // follow the batted-ball path until catch/field event
+    var stopT = Infinity;
+    play.events.forEach(function (e) {
+      if (e.type === "catch" || e.type === "field") stopT = Math.min(stopT, e.t);
+    });
+    var path = play.ballPath;
+    if (!path.length) return null;
+    var tt = Math.min(t, stopT);
+    if (tt <= path[0].t) return path[0];
+    for (var j = 1; j < path.length; j++) {
+      if (path[j].t >= tt) {
+        var a = path[j - 1], b = path[j];
+        var f = (tt - a.t) / Math.max(0.001, b.t - a.t);
+        return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f };
+      }
+    }
+    return path[path.length - 1];
+  }
+
+  function drawDot(ctx, x, y, kid, label, isRunner, isOut) {
+    ctx.fillStyle = isOut ? "#888" : kid.shirt;
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, isRunner ? 8 : 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = kid.skin;
+    ctx.beginPath(); ctx.arc(x, y - 4, 3.5, 0, Math.PI * 2); ctx.fill();
+    if (isOut) {
+      ctx.strokeStyle = "#ff3b30"; ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x - 8, y - 8); ctx.lineTo(x + 8, y + 8);
+      ctx.moveTo(x + 8, y - 8); ctx.lineTo(x - 8, y + 8);
+      ctx.stroke();
+    }
+    ctx.font = "10px 'Trebuchet MS'";
+    ctx.fillStyle = "rgba(255,255,255,.9)";
+    var txt = label ? kid.nick + " (" + label + ")" : kid.nick;
+    ctx.fillText(txt, x - ctx.measureText(txt).width / 2, y + 20);
+  }
+
+  // ---------------- HUD ----------------
+  function drawHUD(ctx, g) {
+    // top scoreboard bar
+    ctx.fillStyle = "rgba(20,30,20,.82)";
+    roundRect(ctx, 12, 10, 400, 58, 10); ctx.fill();
+    ctx.font = "bold 16px 'Trebuchet MS'";
+    for (var i = 0; i < 2; i++) {
+      var tm = g.teams[i];
+      var battingNow = (g.half === "top") === (i === 0);
+      ctx.fillStyle = battingNow ? "#ffd23f" : "#ddd";
+      ctx.fillText((battingNow ? "▶ " : "   ") + tm.name, 24, 34 + i * 22);
+      ctx.fillText(String(g.score(i)), 180, 34 + i * 22);
+    }
+    // inning
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 14px 'Trebuchet MS'";
+    ctx.fillText((g.half === "top" ? "▲" : "▼") + " " + g.inning, 222, 34);
+    // count
+    ctx.font = "13px 'Trebuchet MS'";
+    ctx.fillStyle = "#9fe870";
+    ctx.fillText("B " + g.balls + " – S " + g.strikes, 222, 56);
+    // outs dots
+    ctx.fillStyle = "#ccc";
+    ctx.fillText("OUTS", 300, 34);
+    for (var o = 0; o < 3; o++) {
+      ctx.beginPath();
+      ctx.arc(310 + o * 18, 50, 6, 0, Math.PI * 2);
+      ctx.fillStyle = o < g.outs ? "#ff5722" : "rgba(255,255,255,.25)";
+      ctx.fill();
+    }
+    // bases mini-diamond
+    var bx0 = 380, by0 = 40;
+    [[0, 14], [14, 0], [0, -14]].forEach(function (off, bi) {
+      ctx.save();
+      ctx.translate(bx0 + off[0], by0 + off[1] - 14 + 14);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = g.bases[bi] ? "#ffd23f" : "rgba(255,255,255,.25)";
+      ctx.fillRect(-6, -6, 12, 12);
+      ctx.restore();
+    });
+
+    // batter/pitcher matchup card
+    ctx.fillStyle = "rgba(20,30,20,.82)";
+    roundRect(ctx, W - 268, 10, 256, 58, 10); ctx.fill();
+    ctx.font = "bold 13px 'Trebuchet MS'";
+    var b = g.batter(), p = g.pitcher();
+    ctx.fillStyle = "#ffd23f";
+    ctx.fillText("AT BAT: " + b.nick, W - 256, 30);
+    ctx.fillStyle = "#bbb";
+    ctx.font = "11px 'Trebuchet MS'";
+    ctx.fillText("POW " + b.pow + "  CON " + b.con + "  SPD " + b.spd, W - 256, 45);
+    ctx.fillStyle = "#9fe870";
+    ctx.fillText("Pitching: " + p.nick + " (PIT " + p.pit + ")", W - 256, 61);
+
+    // mojo meter
+    ctx.fillStyle = "rgba(20,30,20,.82)";
+    roundRect(ctx, W - 190, H - 46, 178, 34, 8); ctx.fill();
+    ctx.fillStyle = "#333";
+    ctx.fillRect(W - 180, H - 36, 120, 14);
+    var mg = ctx.createLinearGradient(W - 180, 0, W - 60, 0);
+    mg.addColorStop(0, "#ffd23f"); mg.addColorStop(1, "#ff5722");
+    ctx.fillStyle = mg;
+    ctx.fillRect(W - 180, H - 36, 120 * g.mojo, 14);
+    ctx.font = "bold 11px 'Trebuchet MS'";
+    ctx.fillStyle = "#fff";
+    ctx.fillText("MOJO", W - 180, H - 39);
+    if (g.mojo >= 1 && !g.mojoArmed) {
+      ctx.fillStyle = Math.floor(Date.now() / 300) % 2 ? "#ffd23f" : "#ff5722";
+      ctx.fillText("PRESS E!", W - 52, H - 25);
+    }
+
+    // commentary ticker
+    if (g.commentT > 0 && g.comment) {
+      ctx.font = "bold 15px 'Trebuchet MS'";
+      var tw = ctx.measureText(g.comment).width;
+      ctx.fillStyle = "rgba(20,30,20,.85)";
+      roundRect(ctx, W / 2 - tw / 2 - 16, H - 46, tw + 32, 32, 8); ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.fillText(g.comment, W / 2 - tw / 2, H - 24);
+    }
+
+    // banner
+    if (g.state === "banner" && g.banner && g.banner.text) {
+      ctx.font = "bold 52px 'Trebuchet MS'";
+      var bw = ctx.measureText(g.banner.text).width;
+      ctx.fillStyle = "rgba(0,0,0,.45)";
+      roundRect(ctx, W / 2 - bw / 2 - 30, 210, bw + 60, g.banner.sub ? 110 : 80, 16); ctx.fill();
+      ctx.fillStyle = "#ffd23f";
+      ctx.strokeStyle = "#7a3b00"; ctx.lineWidth = 3;
+      ctx.strokeText(g.banner.text, W / 2 - bw / 2, 268);
+      ctx.fillText(g.banner.text, W / 2 - bw / 2, 268);
+      if (g.banner.sub) {
+        ctx.font = "16px 'Trebuchet MS'";
+        var sw = ctx.measureText(g.banner.sub).width;
+        ctx.fillStyle = "#fff";
+        ctx.fillText(g.banner.sub, W / 2 - sw / 2, 298);
+      }
+    }
+  }
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawFX(ctx, g) {
+    g.fx.forEach(function (f) {
+      if (f.type !== "confetti") return;
+      if (!f.parts) {
+        f.parts = [];
+        for (var i = 0; i < 120; i++) f.parts.push({
+          x: Math.random() * W, y: -20 - Math.random() * 200,
+          vy: 90 + Math.random() * 160, vx: (Math.random() - 0.5) * 60,
+          c: BYB.pick(["#ffd23f", "#ff5722", "#4fc3f7", "#9fe870", "#e84393"]),
+          r: 3 + Math.random() * 4, spin: Math.random() * 6,
+        });
+      }
+      f.parts.forEach(function (pt) {
+        var y = pt.y + pt.vy * f.t, x = pt.x + pt.vx * f.t + Math.sin(f.t * 4 + pt.spin) * 14;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(f.t * 5 + pt.spin);
+        ctx.fillStyle = pt.c;
+        ctx.fillRect(-pt.r, -pt.r / 2, pt.r * 2, pt.r);
+        ctx.restore();
+      });
+    });
+  }
+
+  function draw(ctx, g) {
+    ctx.save();
+    if (g.shake > 0) {
+      ctx.translate((Math.random() - 0.5) * g.shake * 18, (Math.random() - 0.5) * g.shake * 18);
+    }
+    if (g.view === "field") drawFieldView(ctx, g);
+    else drawBatView(ctx, g);
+    drawFX(ctx, g);
+    ctx.restore();
+    drawHUD(ctx, g);
+  }
+
+  return { draw: draw, screenToAim: screenToAim };
+})();
