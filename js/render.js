@@ -204,9 +204,12 @@ BYB.Render = (function () {
         var bxx = sx(pos.x, Math.max(0, pos.d));
         var byy = sy(pos.z, Math.max(0, pos.d));
         var r = 1.5 + 9.5 * pp;
-        if (p.inferno) {
+        if (p.spec.special || p.eagle) {
+          var trail = p.spec.fx === "fire" ? [255, 120, 0]
+                    : p.spec.fx === "rainbow" ? [200, 60, 255]
+                    : p.eagle ? [80, 160, 255] : [160, 220, 255];
           for (var i = 0; i < 5; i++) {
-            ctx.fillStyle = "rgba(255," + (120 + i * 25) + ",0," + (0.5 - i * 0.09) + ")";
+            ctx.fillStyle = "rgba(" + trail[0] + "," + trail[1] + "," + trail[2] + "," + (0.5 - i * 0.09) + ")";
             var back = g.pitchPos(p, Math.max(0, p.t - 0.02 * (i + 1)));
             ctx.beginPath();
             ctx.arc(sx(back.x, back.d), sy(back.z, back.d), r * (1.3 - i * 0.15), 0, Math.PI * 2);
@@ -235,25 +238,34 @@ BYB.Render = (function () {
   }
 
   function drawPitchPicker(ctx, g) {
-    var keys = ["fastball", "curveball", "changeup"];
+    var special = g.mojoArmed;
+    var keys = special ? ["fireball", "crazyball", "floater"]
+                       : ["fastball", "curveball", "screwball", "changeup"];
+    var sel = special ? g.specialSel : g.pitchSel;
+    var top = special ? 396 : 396;
     ctx.font = "bold 13px 'Trebuchet MS'";
+    if (special) {
+      ctx.fillStyle = "#ff5722";
+      ctx.fillRect(16, top - 34, 152, 28);
+      ctx.fillStyle = "#fff";
+      ctx.fillText("★ SPECIAL PITCH ★", 26, top - 15);
+    }
     keys.forEach(function (k, i) {
       var spec = BYB.PITCHES[k];
-      var y = 430 + i * 34;
-      ctx.fillStyle = g.pitchSel === k ? "#ffd23f" : "rgba(0,0,0,.45)";
-      ctx.fillRect(16, y, 132, 28);
-      ctx.fillStyle = g.pitchSel === k ? "#333" : "#fff";
+      var y = top + i * 34;
+      ctx.fillStyle = sel === k ? (special ? "#ff5722" : "#ffd23f") : "rgba(0,0,0,.45)";
+      ctx.fillRect(16, y, 152, 28);
+      ctx.fillStyle = sel === k ? (special ? "#fff" : "#333") : "#fff";
       ctx.fillText("[" + spec.key + "] " + spec.label, 26, y + 19);
     });
-    if (g.mojoArmed) {
-      ctx.fillStyle = "#ff5722";
-      ctx.fillRect(16, 430 - 34, 132, 28);
-      ctx.fillStyle = "#fff";
-      ctx.fillText("INFERNO ARMED!", 26, 430 - 15);
-    }
     ctx.fillStyle = "rgba(255,255,255,.85)";
     ctx.font = "12px 'Trebuchet MS'";
     ctx.fillText("Aim with mouse — click to pitch", 16, 540);
+    if (g.mojo >= 1) {
+      ctx.fillStyle = "#ff9800";
+      ctx.font = "bold 12px 'Trebuchet MS'";
+      ctx.fillText(special ? "E = back to normal pitches" : "E = SPECIAL PITCH MENU!", 16, 524);
+    }
     // fatigue bar
     var fat = BYB.clamp(g.fatigue[g.half === "top" ? 1 : 0], 0, 1);
     ctx.fillStyle = "rgba(0,0,0,.4)"; ctx.fillRect(16, 552, 132, 10);
@@ -277,10 +289,19 @@ BYB.Render = (function () {
       ctx.font = "bold 14px 'Trebuchet MS'";
       ctx.fillText("POWER SWING READY", 16, 520);
     }
-    if (g.mojoArmed) {
+    var NAMES = { mega: "MEGA BLAST", eagle: "EAGLE EYE", bunt: "CRAZY BUNT" };
+    if (g.batSpecialActive) {
       ctx.fillStyle = "#ff5722";
       ctx.font = "bold 14px 'Trebuchet MS'";
-      ctx.fillText("MEGA SWING ARMED!", 16, 500);
+      ctx.fillText("★ " + NAMES[g.batSpecialActive] + " ACTIVE! ★", 16, 500);
+    } else if (g.batSpecialSel) {
+      ctx.fillStyle = "#ffd23f";
+      ctx.font = "bold 14px 'Trebuchet MS'";
+      ctx.fillText("ARMED: " + NAMES[g.batSpecialSel] + "  (E = next)", 16, 500);
+    } else if (g.mojo >= 1) {
+      ctx.fillStyle = "#ff9800";
+      ctx.font = "bold 13px 'Trebuchet MS'";
+      ctx.fillText("E = pick a SPECIAL SWING!", 16, 500);
     }
   }
 

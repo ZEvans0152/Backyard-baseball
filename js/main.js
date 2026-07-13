@@ -87,7 +87,7 @@
       if (game.state === "pitch" && game.playerBatting()) game.playerSwing();
     }
     if (e.key === "Shift") game.powerHeld = true;
-    if (e.key === "1" || e.key === "2" || e.key === "3") game.selectPitch(e.key);
+    if (e.key === "1" || e.key === "2" || e.key === "3" || e.key === "4") game.selectPitch(e.key);
     if (e.key === "e" || e.key === "E") game.armMojo();
     if (e.key === "s" || e.key === "S") game.attemptSteal();
   });

@@ -134,6 +134,27 @@ BYB.SFX = (function () {
         o.start(t); o.stop(t + 0.6);
       });
     },
+    // Ball smacking the wooden fence.
+    thud: function () {
+      play(function (c) {
+        var t = c.currentTime;
+        var o = c.createOscillator(); o.type = "square";
+        o.frequency.setValueAtTime(95, t);
+        o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+        var g = c.createGain();
+        g.gain.setValueAtTime(0.35, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+        o.connect(g).connect(c.destination);
+        o.start(t); o.stop(t + 0.18);
+        var src = c.createBufferSource(); src.buffer = noiseBuffer(0.08);
+        var lp = c.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 500;
+        var g2 = c.createGain();
+        g2.gain.setValueAtTime(0.3, t);
+        g2.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+        src.connect(lp).connect(g2).connect(c.destination);
+        src.start(t);
+      });
+    },
     // Umpire-ish "ding" for UI events.
     ding: function () {
       play(function (c) {

@@ -382,19 +382,44 @@ BYB.Render3D = (function () {
     if (opts.crouch) { gp.scale.set(1, 0.72, 1); } else gp.scale.set(1, 1, 1);
     u.bat.visible = !!opts.bat;
     if (opts.bat) {
-      // swing: wind the bat around the body
+      // swing: wind the bat around the body with a full follow-through
       var sw = opts.swingT === undefined ? -1 : opts.swingT;
       if (sw >= 0) {
-        var f = BYB.clamp(sw / 0.13, 0, 1.3);
-        u.bat.rotation.y = -1.2 + f * 3.1;
-        gp.rotation.y = opts.facing + f * 0.7;
+        var f = BYB.clamp(sw / 0.13, 0, 1.45);
+        u.bat.rotation.y = -1.3 + f * 3.4;
+        gp.rotation.y = opts.facing + f * 0.9;
+        u.arms[0].rotation.x = -f * 0.5;
+        u.arms[1].rotation.x = -f * 0.5;
         return;
       }
-      u.bat.rotation.y = -1.2;
+      u.bat.rotation.y = -1.3;
+      // stride: front foot lifts as the pitch comes in
+      if (opts.stride) {
+        u.legs[0].rotation.x = -0.6 * Math.sin(Math.min(1, opts.stride) * Math.PI);
+      }
     }
-    if (opts.windup !== undefined) {
-      u.arms[1].rotation.x = -2.4 * opts.windup;               // arm goes up
-      u.legs[0].rotation.x = -1.1 * opts.windup;               // leg kick
+    if (opts.windup !== undefined && opts.windup > 0) {
+      // Full delivery: knee comes up, arm winds back over the top, then whips through
+      var w = BYB.clamp(opts.windup, 0, 1);
+      var kick = Math.sin(Math.min(w, 0.6) / 0.6 * Math.PI);
+      u.legs[0].rotation.x = -1.5 * kick;                       // leg kick
+      u.legs[1].rotation.x = 0.25 * kick;                       // push off the rubber
+      if (w < 0.72) {
+        u.arms[1].rotation.x = -0.4 - (w / 0.72) * 2.5;         // wind back over the top
+        u.arms[0].rotation.x = 0.5 * (w / 0.72);                // glove arm tucks
+      } else {
+        var whip = (w - 0.72) / 0.28;
+        u.arms[1].rotation.x = -2.9 + whip * 4.3;               // arm whips through
+        u.arms[0].rotation.x = 0.5 - whip * 0.9;
+      }
+      gp.rotation.z = -0.12 * kick;                             // little body lean
+    } else {
+      gp.rotation.z = 0;
+    }
+    if (opts.followThru !== undefined) {
+      // just after release: arm finishes low, body squares up
+      u.arms[1].rotation.x = 1.3 * (1 - opts.followThru);
+      u.legs[0].rotation.x = -0.4 * (1 - opts.followThru);
     }
     gp.rotation.y = opts.facing || 0;
   }
@@ -450,16 +475,19 @@ BYB.Render3D = (function () {
       var wp = toWorld(px, py, 0);
       gp.position.x = wp.x; gp.position.z = wp.z;
       var isPitcher = pos === "P";
-      var windup = 0;
+      var windup, followThru;
       if (isPitcher) {
-        if (g.state === "windup") windup = Math.abs(Math.sin(performance.now() / 240));
-        if (g.state === "pitch" && g.pitch && g.pitch.t < 0.15) windup = 1 - g.pitch.t / 0.15;
+        // real delivery progress: CPU windup timer or the player's click-to-release
+        if (g.state === "windup") windup = 1 - g.windupT / Math.max(0.01, g.windupTotal);
+        if (g.state === "delivery") windup = 1 - g.deliveryT / 0.55;
+        if (g.state === "pitch" && g.pitch && g.pitch.t < 0.3) followThru = g.pitch.t / 0.3;
       }
       poseKid(gp, {
         running: moving,
         crouch: pos === "C",
         facing: faceToward(wp, v3(0, 0, 0)),
-        windup: isPitcher ? windup : undefined,
+        windup: windup,
+        followThru: followThru,
       });
       if (!isBat) labelKid(gp, kid, pos);
     });
@@ -474,6 +502,7 @@ BYB.Render3D = (function () {
         bat: true,
         facing: -Math.PI / 2,      // righty: faces across the plate
         swingT: g.swing ? g.swing.t : undefined,
+        stride: (g.state === "pitch" && g.pitch) ? g.pitch.t / g.pitch.T * 1.2 : 0,
       });
     }
 
@@ -518,10 +547,26 @@ BYB.Render3D = (function () {
       if (pp.d >= -1) {
         ball.visible = true;
         ball.position.copy(toWorld(pp.x, pp.d, pp.z));
-        if (g.pitch.inferno) {
-          ballGlow.intensity = 2.2;
-          ball.material.emissive = new THREE.Color(0xff5500);
-        } else ball.material.emissive = new THREE.Color(0x000000);
+        var fx = g.pitch.spec.fx;
+        if (fx === "fire") {
+          ballGlow.intensity = 2.4;
+          ballGlow.color.setHex(0xff6a00);
+          ball.material.emissive.setHex(0xff5500);
+        } else if (fx === "rainbow") {
+          ballGlow.intensity = 2.0;
+          ballGlow.color.setHSL((performance.now() / 400) % 1, 1, 0.55);
+          ball.material.emissive.copy(ballGlow.color);
+        } else if (fx === "sparkle") {
+          ballGlow.intensity = 1.6;
+          ballGlow.color.setHex(0xbfe8ff);
+          ball.material.emissive.setHex(0x88bbee);
+        } else if (g.pitch.eagle) {
+          ballGlow.intensity = 1.4;
+          ballGlow.color.setHex(0x3377ff);
+          ball.material.emissive.setHex(0x2255cc);
+        } else {
+          ball.material.emissive.setHex(0x000000);
+        }
       }
     } else if (play) {
       var bp = BYB.Render.ballPos(play, t);

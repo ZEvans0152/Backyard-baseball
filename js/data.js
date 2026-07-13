@@ -88,11 +88,18 @@ BYB.BASES = (function () {
 /* Strike zone at the plate (feet). */
 BYB.ZONE = { left: -0.85, right: 0.85, bot: 1.4, top: 3.4 };
 
+/* The full arsenal. breakX/breakY bend the path toward the plate; zig adds an
+ * S-wiggle on the way in; arc floats the whole flight. Specials cost a full
+ * mojo meter and get their own visual effects (fx). */
 BYB.PITCHES = {
-  fastball:  { label: "Fastball",  key: "1", velo: 1.00, breakX: 0.0,  breakY: 0.0,  wobble: 0.15 },
-  curveball: { label: "Curveball", key: "2", velo: 0.82, breakX: 0.9,  breakY: -1.5, wobble: 0.2 },
-  changeup:  { label: "Changeup",  key: "3", velo: 0.72, breakX: -0.4, breakY: -0.8, wobble: 0.3 },
-  inferno:   { label: "INFERNO",   key: "E", velo: 1.22, breakX: 0.5,  breakY: -0.5, wobble: 0.5 },
+  fastball:  { label: "Fastball",  key: "1", velo: 1.00, breakX: 0.0,  breakY: 0.0,  zig: 0,   arc: 0,   wobble: 0.12 },
+  curveball: { label: "Curveball", key: "2", velo: 0.84, breakX: -1.1, breakY: -1.4, zig: 0,   arc: 0,   wobble: 0.2 },
+  screwball: { label: "Screwball", key: "3", velo: 0.86, breakX: 1.1,  breakY: -0.6, zig: 0,   arc: 0,   wobble: 0.2 },
+  changeup:  { label: "Changeup",  key: "4", velo: 0.70, breakX: -0.3, breakY: -1.0, zig: 0,   arc: 0,   wobble: 0.3 },
+  // ---- mojo specials ----
+  fireball:  { label: "FIREBALL",       key: "1", velo: 1.28, breakX: 0.0, breakY: -0.3, zig: 0,   arc: 0,   wobble: 0.4, special: true, fx: "fire" },
+  crazyball: { label: "CRAZY BALL",     key: "2", velo: 0.82, breakX: 0.0, breakY: -0.6, zig: 1.5, arc: 0,   wobble: 0.5, special: true, fx: "rainbow" },
+  floater:   { label: "SLO-MO FLOATER", key: "3", velo: 0.48, breakX: 0.3, breakY: -1.6, zig: 0.4, arc: 2.2, wobble: 0.5, special: true, fx: "sparkle" },
 };
 
 BYB.rand = function (a, b) { return a + Math.random() * (b - a); };
