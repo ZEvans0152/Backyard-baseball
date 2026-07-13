@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sandlot Sluggers — Backyard Baseball</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="wrap">
+    <canvas id="gl" width="960" height="600"></canvas>
+    <canvas id="game" width="960" height="600"></canvas>
+
+    <!-- Main menu overlay -->
+    <div id="menu" class="overlay">
+      <h1 class="title">SANDLOT<br>SLUGGERS</h1>
+      <p class="subtitle">A backyard baseball game — draft the neighborhood kids and play ball!</p>
+      <div class="menu-row">
+        <label>Innings:</label>
+        <button class="opt inning-opt selected" data-inn="3">3</button>
+        <button class="opt inning-opt" data-inn="6">6</button>
+        <button class="opt inning-opt" data-inn="9">9</button>
+      </div>
+      <div class="menu-row">
+        <label>Announcer voice:</label>
+        <button class="opt announcer-opt selected" data-tts="1">ON</button>
+        <button class="opt announcer-opt" data-tts="0">OFF</button>
+      </div>
+      <button id="btn-play" class="big-btn">PLAY BALL!</button>
+      <div class="howto">
+        <h3>How to play</h3>
+        <p><b>Batting:</b> watch the pitch — press <kbd>SPACE</kbd> or click to swing.
+           Hold <kbd>SHIFT</kbd> before swinging for a POWER swing (big pop, small window).
+           Timing controls direction: early pulls the ball, late goes the other way.</p>
+        <p><b>Pitching:</b> aim with the mouse, choose a pitch with <kbd>1</kbd>–<kbd>3</kbd>
+           (fastball / curveball / changeup), click to throw. Pitchers tire out — swap looks to fool hitters.</p>
+        <p><b>Base stealing:</b> with a runner on, press <kbd>S</kbd> during the pitcher's windup
+           to send the lead runner. Fast kids swipe bags; slow kids get roasted.</p>
+        <p><b>Mojo meter:</b> great plays fill it. When it's full press <kbd>E</kbd> for a
+           <b>Mega Swing</b> at bat or an <b>Inferno Pitch</b> on the mound.</p>
+      </div>
+    </div>
+
+    <!-- Draft overlay -->
+    <div id="draft" class="overlay hidden">
+      <h2 id="draft-title">SCHOOLYARD DRAFT — your pick!</h2>
+      <p id="draft-sub">Pick your squad. The Crushers' captain picks after you. 9 kids each.</p>
+      <div id="draft-pool"></div>
+      <div id="draft-teams">
+        <div class="team-col"><h3 id="my-team-name">Your Team</h3><ul id="my-team"></ul></div>
+        <div class="team-col"><h3 id="cpu-team-name">Crushers</h3><ul id="cpu-team"></ul></div>
+      </div>
+    </div>
+
+    <!-- Game over overlay -->
+    <div id="gameover" class="overlay hidden">
+      <h1 id="go-title">GAME OVER</h1>
+      <div id="go-score"></div>
+      <div id="go-stats"></div>
+      <button id="btn-again" class="big-btn">PLAY AGAIN</button>
+    </div>
+  </div>
+
+  <script src="js/lib/three.min.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/commentary.js"></script>
+  <script src="js/physics.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/render3d.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
