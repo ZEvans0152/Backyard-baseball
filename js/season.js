@@ -28,9 +28,12 @@ BYB.Season = (function () {
     // rivals alternate picks from the leftover pool, best first
     var rivalKids = [[], []];
     for (var i = 0; i < 18 && i < rest.length; i++) rivalKids[i % 2].push(rest[i]);
+    var bestArm = myKids.slice().sort(function (a, b) { return b.pit - a.pit; })[0];
     state = {
       innings: innings || 3,
       myTeam: myKids.map(function (k) { return k.name; }),
+      myOrder: myKids.map(function (k) { return k.name; }),
+      myPitcher: bestArm.name,
       rivals: [
         { name: BYB.RIVAL_NAMES[0], kids: rivalKids[0].map(function (k) { return k.name; }), w: 0, l: 0 },
         { name: BYB.RIVAL_NAMES[1], kids: rivalKids[1].map(function (k) { return k.name; }), w: 0, l: 0 },
@@ -59,14 +62,23 @@ BYB.Season = (function () {
     var g = state.schedule[state.gameIndex];
     if (!g) return null;
     var oppIdx = g.champ ? championOpp() : g.opp;
+    var order = state.myOrder && state.myOrder.length === 9 ? state.myOrder : state.myTeam;
     return {
       index: state.gameIndex,
       champ: g.champ,
       oppName: state.rivals[oppIdx].name,
       oppKids: state.rivals[oppIdx].kids.map(kidByName),
-      myKids: state.myTeam.map(kidByName),
+      myKids: order.map(kidByName),
+      pitcherName: state.myPitcher,
       innings: state.innings,
     };
+  }
+
+  function setLineup(orderNames, pitcherName) {
+    if (!state) return;
+    state.myOrder = orderNames.slice();
+    state.myPitcher = pitcherName;
+    save();
   }
 
   function statFor(name) {
@@ -121,7 +133,7 @@ BYB.Season = (function () {
 
   return {
     newSeason: newSeason, load: load, clear: clear, save: save,
-    nextGame: nextGame, recordGame: recordGame, avg: avg,
+    nextGame: nextGame, recordGame: recordGame, avg: avg, setLineup: setLineup,
     get: function () { return state; },
     kidByName: kidByName,
   };

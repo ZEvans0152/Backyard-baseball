@@ -16,7 +16,7 @@ BYB.Game = function (playerKids, cpuKids, innings, opts) {
     { name: opts.homeName || "Crushers", kids: cpuKids,    human: false, lineup: 0, runs: [], hits: 0, homers: 0, ks: 0 },
   ];
   g.stats = {};                 // per-kid box score for this game (keyed by name)
-  g.teams[0].posMap = assignPositions(playerKids);
+  g.teams[0].posMap = assignPositions(playerKids, opts.pitcherName);
   g.teams[1].posMap = assignPositions(cpuKids);
   g.fatigue = [0, 0];           // pitcher fatigue per team
 
@@ -51,7 +51,7 @@ BYB.Game = function (playerKids, cpuKids, innings, opts) {
   g.batter = batter; g.pitcher = pitcher;
   g.playerBatting = playerBatting;
 
-  function assignPositions(kids) {
+  function assignPositions(kids, pitcherName) {
     var idx = kids.map(function (_, i) { return i; });
     var map = {};
     function take(pos, score) {
@@ -64,7 +64,11 @@ BYB.Game = function (playerKids, cpuKids, innings, opts) {
       map[pos] = best;
       idx[idx.indexOf(best)] = -1;
     }
-    take("P",  function (k) { return k.pit * 2 + k.arm * 0.3; });
+    // manager's choice on the mound; everyone else slots in around them
+    take("P", function (k) {
+      if (pitcherName) return k.name === pitcherName ? 1e6 : k.pit;
+      return k.pit * 2 + k.arm * 0.3;
+    });
     take("C",  function (k) { return k.fld + k.arm * 0.6; });
     take("SS", function (k) { return k.fld * 1.5 + k.spd * 0.5; });
     take("CF", function (k) { return k.spd * 1.4 + k.fld; });
@@ -90,10 +94,15 @@ BYB.Game = function (playerKids, cpuKids, innings, opts) {
   function fldSpd(kid) { return 11 + kid.fld * 0.7; }
   function armSpd(kid) { return 45 + kid.arm * 2.8; }
 
+  // Which announcer takes the line, and which calls interrupt mid-sentence
+  var COLOR_GUY = { foul: 1, error: 1, squirrel: 1, single: 1, walk: 1,
+                    stealBad: 1, wallBall: 1, basesLoaded: 1, fullCount: 1 };
+  var BIG_CALL = { homer: 1, homerDeep: 1, walkup: 1, walkupClutch: 1,
+                   strikeout: 1, doubleplay: 1, triple: 1, sacfly: 1 };
   function say(key, ctx) {
     g.comment = BYB.say(key, ctx || { B: batter().nick, P: pitcher().nick });
     g.commentT = 5;
-    BYB.SFX.speak(g.comment);
+    BYB.SFX.speak(g.comment, COLOR_GUY[key] ? 1 : 0, !!BIG_CALL[key]);
   }
 
   function pushBanner(text, dur, sub) {
@@ -140,6 +149,12 @@ BYB.Game = function (playerKids, cpuKids, innings, opts) {
       g.state = "windup";
       g.windupT = BYB.rand(0.9, 1.7);
       g.windupTotal = g.windupT;
+      // CPU picks its pitch now so the wind-up animation matches
+      var types = ["fastball", "fastball", "curveball", "screwball", "changeup"];
+      if (g.strikes === 2) types = ["curveball", "changeup", "screwball", "curveball"];
+      if (g.balls >= 2) types = ["fastball", "fastball", "fastball", "changeup"];
+      g.cpuPitchType = BYB.pick(types);
+      g.windupType = g.cpuPitchType;
     } else {
       g.state = "pitchAim";
       // CPU baserunners get itchy feet
@@ -296,19 +311,22 @@ BYB.Game = function (playerKids, cpuKids, innings, opts) {
     return { x: x, z: z, d: F.mound * (1 - f) };
   };
 
-  // Click starts the delivery (leg kick + arm whip); the ball releases at the end of it.
+  // Click starts the delivery (leg kick + arm whip); the ball releases at the end.
+  // The pitch type is locked at the click so the wind-up animation matches it.
   g.throwPlayerPitch = function () {
     if (g.state !== "pitchAim") return;
     g.pendingAim = { x: g.aim.x, z: g.aim.z };
-    g.deliveryT = 0.55;
+    g.pendingType = g.mojoArmed ? g.specialSel : g.pitchSel;
+    g.windupType = g.pendingType;
+    g.deliveryTotal = BYB.PITCHES[g.pendingType].windT;
+    g.deliveryT = g.deliveryTotal;
     g.state = "delivery";
   };
 
   function releasePlayerPitch() {
     var k = pitcher();
-    var type = g.pitchSel;
-    if (g.mojoArmed) {
-      type = g.specialSel;
+    var type = g.pendingType;
+    if (BYB.PITCHES[type].special) {
       g.mojoArmed = false;
       g.mojo = 0;
     }
@@ -317,18 +335,23 @@ BYB.Game = function (playerKids, cpuKids, innings, opts) {
     var tx = g.pendingAim.x + BYB.gauss() * miss;
     var tz = g.pendingAim.z + BYB.gauss() * miss;
     g.pitch = makePitch(type, tx, tz, k, fat);
+    announcePitch();
     g.fatigue[g.half === "top" ? 1 : 0] += 0.012;
     g.state = "pitch";
     scheduleCpuSwing();
   }
 
+  // HUD radar gun: "58 MPH — CURVEBALL"
+  function announcePitch() {
+    g.lastPitch = {
+      text: Math.round(g.pitch.mph) + " MPH — " + g.pitch.spec.label,
+      ttl: 3,
+    };
+  }
+
   function cpuThrowPitch() {
     var k = pitcher();
-    var types = ["fastball", "fastball", "curveball", "screwball", "changeup"];
-    // behind in the count -> more fastballs; ahead -> junk
-    if (g.strikes === 2) types = ["curveball", "changeup", "screwball", "curveball"];
-    if (g.balls >= 2) types = ["fastball", "fastball", "fastball", "changeup"];
-    var type = BYB.pick(types);
+    var type = g.cpuPitchType || "fastball";
     // Aim: corners mostly; occasionally waste one
     var cx = BYB.pick([-0.55, -0.3, 0, 0.3, 0.55]);
     var cz = BYB.pick([1.8, 2.2, 2.6, 3.0]);
@@ -338,6 +361,7 @@ BYB.Game = function (playerKids, cpuKids, innings, opts) {
     var tx = cx + BYB.gauss() * miss;
     var tz = cz + BYB.gauss() * miss;
     g.pitch = makePitch(type, tx, tz, k, fat);
+    announcePitch();
     g.fatigue[g.half === "top" ? 1 : 0] += 0.012;
     g.state = "pitch";
     applyBatterSpecial();
@@ -468,7 +492,7 @@ BYB.Game = function (playerKids, cpuKids, innings, opts) {
       return;
     }
 
-    var ev = 20 + b.pow * 2.4 + q * (20 + b.pow * 1.8)
+    var ev = 23 + b.pow * 2.5 + q * (22 + b.pow * 1.9)
            + (powerSwing ? 7 : 0) + (mega ? 15 : 0) + BYB.gauss() * 3;
     // timing pulls/pushes; aiming inside-out nudges it too
     var spray = tErr * 1000 * 0.55 + dx * 6 + BYB.gauss() * 7;
@@ -623,12 +647,17 @@ BYB.Game = function (playerKids, cpuKids, innings, opts) {
       var kid = ft.kids[posMap[pos]];
       var fp = POS[pos];
       var spd = fldSpd(kid);
+      var outfielder = pos === "LF" || pos === "CF" || pos === "RF";
       for (var i = 0; i < proj.path.length; i++) {
         var p = proj.path[i];
         if (p.z > 10.5 || p.t < 0.2) continue;
         var dx = p.x - fp[0], dy = p.y - fp[1];
         var need = Math.sqrt(dx * dx + dy * dy);
-        var canBy = 0.42 + Math.max(0, need - 3) / spd;
+        // outfielders charge grounders cautiously (nobody trusts the hops out there)
+        var grounder = p.t > landT && landT > 0;
+        var react = outfielder && grounder ? 0.75 : 0.42;
+        var eff = outfielder && grounder ? spd * 0.85 : spd;
+        var canBy = react + Math.max(0, need - 3) / eff;
         if (canBy <= p.t) {
           if (!best || p.t < best.t) best = { pos: pos, kid: kid, t: p.t, x: p.x, y: p.y, from: fp };
           break;
@@ -698,21 +727,40 @@ BYB.Game = function (playerKids, cpuKids, innings, opts) {
     say("flyout", { B: b.nick, F: best.kid.nick });
     var endT = best.t + 1.0;
 
-    // Runners hold, except sac-fly logic from 3rd (and 2nd->3rd on deep flies)
     var outsAfter = g.outs + 1;
+
+    // Your defense + a runner tagging from 3rd = your call at the plate
+    if (fieldingTeam().human && runnersOn[2] && outsAfter < 3 && best.y > 100) {
+      var r3 = runnersOn[2];
+      var runT = best.t + 0.25 + F.base / runSpd(r3);
+      play.intents = [{ kid: r3, from: 3, to: 4, t1: runT, forced: false }];
+      runnersOn.forEach(function (rr, i) { if (rr && i !== 2) play.newBases[i] = rr; });
+      play.gatherT = best.t;
+      play.gatherPos = { x: best.x, y: best.y };
+      play.fielderKid = best.kid;
+      play.fielderPos = best.pos;
+      play.tagPlay = true;
+      play.throwOpts = throwOptions(play, play.intents, best.t, play.gatherPos, best.kid, 0.5);
+      play.decision = { pending: true, timer: 2.0,
+                        ai: play.throwOpts[4].canOut ? 4 : 2 };
+      play.duration = best.t + 8;
+      return play;
+    }
+
+    // Runners hold, except sac-fly logic from 3rd (and 2nd->3rd on deep flies)
     runnersOn.forEach(function (r, i) {
       if (!r) return;
       var base = i + 1;
       if (base === 3 && outsAfter < 3 && best.y > 105) {
-        var runT = best.t + 0.2 + F.base / runSpd(r);
+        var runT2 = best.t + 0.2 + F.base / runSpd(r);
         var throwT = best.t + 0.5 + dist(best, baseXY(0)) / armSpd(best.kid);
-        if (runT < throwT - 0.1 || r.spd >= 5) {
+        if (runT2 < throwT - 0.1 || r.spd >= 5) {
           play.runs++;
-          play.runnerMoves.push({ kid: r, from: 3, to: 4, t0: best.t + 0.2, t1: runT });
+          play.runnerMoves.push({ kid: r, from: 3, to: 4, t0: best.t + 0.2, t1: runT2 });
           play.type = "sacfly";
           play.info = "SAC FLY — " + r.nick + " scores!";
           say("sacfly", { B: b.nick });
-          endT = Math.max(endT, runT + 0.4);
+          endT = Math.max(endT, runT2 + 0.4);
           return;
         }
       }
@@ -766,185 +814,287 @@ BYB.Game = function (playerKids, cpuKids, innings, opts) {
     return Math.sqrt(dx * dx + dy * dy);
   }
 
+  /* ---------- interactive fielding ----------
+   * When the ball is gathered, every runner has an "intent" (where they're
+   * headed and when they arrive). The throw decision — YOURS on defense,
+   * the CPU's otherwise — determines who's out. While you decide, the game
+   * freezes at the gather moment and shows the throw menu. */
+
+  // a runner is forced ahead if every base behind them is occupied
+  function forcedAt(runnersOn, from) {
+    for (var bse = from - 1; bse >= 1; bse--) if (!runnersOn[bse - 1]) return false;
+    return true;   // the batter always forces the runner on 1st
+  }
+
+  function buildIntents(play, runnersOn, tg, batBases, squirrel) {
+    var b = play.batter;
+    var intents = [], takenBases = {};
+    // Runners read the fielder's arm: how fast could a throw reach a base?
+    function throwEst(base) {
+      return tg + (play.infield ? 0.5 : 0.9) +
+             dist(play.gatherPos, baseXY(base % 4)) / armSpd(play.fielderKid);
+    }
+    for (var i = 2; i >= 0; i--) {          // lead runners claim bases first
+      var r = runnersOn[i];
+      if (!r) continue;
+      var from = i + 1, to;
+      var forced = forcedAt(runnersOn, from);
+      function runT(dest) { return 0.15 + (dest - from) * F.base / runSpd(r); }
+      if (play.infield) {
+        if (forced) to = from + 1;
+        // contact play: dash for the plate when the gather is slow enough
+        else if (from === 3 && (r.spd >= 5 || tg > 1.4) &&
+                 runT(4) < throwEst(4) + 0.4) to = 4;
+        else to = from;                                                   // hold
+      } else {
+        to = Math.min(4, from + batBases);
+        // kids are aggressive on the bases — extra base if the arm allows it-ish
+        if (to < 4 && ((r.spd >= 6 && tg > 1.5) || batBases >= 2 || squirrel)) {
+          var cand = to + 1;
+          var pad = cand >= 4 ? 0.5 : 0.45;
+          if (squirrel || runT(cand) < throwEst(cand) + pad) to = cand;
+        }
+      }
+      while (to < 4 && takenBases[to]) to++;
+      if (to < 4) takenBases[to] = true;
+      intents.push({
+        kid: r, from: from, to: to,
+        t1: to === from ? 0 : runT(to),
+        forced: forced && to === from + 1 && play.infield,
+        hold: to === from,
+      });
+    }
+    var bt = batBases;
+    while (bt < 3 && takenBases[bt]) bt++;
+    intents.push({
+      kid: b, from: 0, to: bt,
+      t1: 0.3 + bt * F.base / runSpd(b),
+      forced: bt === 1 && play.infield, isBatter: true,
+    });
+    return intents;
+  }
+
+  function throwOptions(play, intents, tg, pg, thrower, windupT) {
+    var opts = {};
+    for (var bse = 1; bse <= 4; bse++) {
+      var throwT = tg + (windupT || 0.45) + dist(pg, baseXY(bse % 4)) / armSpd(thrower);
+      var target = null;
+      intents.forEach(function (it) {
+        if (it.hold || it.out) return;
+        if (it.to === bse) {
+          // at home, the most catchable runner is the last to arrive
+          if (!target || it.t1 > target.t1) target = it;
+        }
+      });
+      var force = target && (target.forced || (target.isBatter && bse === 1));
+      // home needs a catch AND a tag on a sliding kid; forces need a clean exchange
+      var margin = bse === 4 ? 0.45 : force ? 0.12 : 0.3;
+      opts[bse] = {
+        base: bse, throwT: throwT, target: target,
+        canOut: !!target && throwT < target.t1 - margin,
+      };
+    }
+    return opts;
+  }
+
+  function pickAiThrow(opts) {
+    if (opts[4].canOut) return 4;
+    if (opts[2].canOut && opts[2].target && opts[2].target.forced) return 2;
+    if (opts[1].canOut) return 1;
+    if (opts[3].canOut) return 3;
+    if (opts[2].canOut) return 2;
+    return 2;   // no play — throw it back in to second
+  }
+
+  g.chooseThrow = function (bse) {
+    var play = g.play;
+    if (g.state !== "live" || !play || !play.decision || !play.decision.pending) return;
+    if (bse < 1 || bse > 4) return;
+    play.decision.pending = false;
+    applyThrow(play, bse);
+  };
+
+  function applyThrow(play, bse) {
+    var intents = play.intents, opt = play.throwOpts[bse];
+    var tg = play.gatherT, pg = play.gatherPos, thrower = play.fielderKid;
+    var target = opt.target;
+    var outs = [];
+    // gunning for a play can backfire — wild-throw risk scales with arm
+    var wild = target && Math.random() < (11 - thrower.arm) * 0.012;
+    var throwTo = wild ? [baseXY(bse % 4)[0] + 12, baseXY(bse % 4)[1] + 9] : baseXY(bse % 4);
+    play.throwChain = (play.throwChain || []).concat(
+      [{ t0: tg + 0.3, from: pg, to: throwTo, t1: opt.throwT }]);
+
+    if (wild) {
+      play.type = "error";
+      play.info = "WILD THROW! Error on " + thrower.nick;
+      say("error", { F: thrower.nick });
+      intents.forEach(function (it) {
+        if (it.to >= 4 && !it.hold) return;
+        it.hold = false;
+        it.to = Math.min(4, it.to + 1);
+        it.t1 = Math.max(it.t1, opt.throwT) + 0.2 + F.base / runSpd(it.kid);
+      });
+    } else if (opt.canOut && target) {
+      target.out = true;
+      target.outT = opt.throwT;
+      outs.push(target);
+      play.events.push({ t: opt.throwT, type: "out", base: bse });
+      // turn two: force at 2nd with time to relay on to 1st
+      var batterIt = null;
+      intents.forEach(function (it) { if (it.isBatter) batterIt = it; });
+      if (bse === 2 && target.forced && g.outs + (play.outsAdded || 0) + 1 < 3 &&
+          batterIt && !batterIt.out) {
+        var pivotKid = fielderAt(play.fielderPos === "SS" ? "2B" : "SS");
+        var dpT = opt.throwT + 0.45 + F.base / armSpd(pivotKid);
+        if (dpT < batterIt.t1 - 0.06) {
+          batterIt.out = true;
+          batterIt.outT = dpT;
+          outs.push(batterIt);
+          play.throwChain.push({ t0: opt.throwT + 0.4, from: baseXY(2), to: baseXY(1), t1: dpT });
+          play.events.push({ t: dpT, type: "out", base: 1 });
+        }
+      }
+    }
+    finalizeThrowOutcome(play, outs, opt.throwT);
+  }
+
+  function finalizeThrowOutcome(play, outs, throwT) {
+    var intents = play.intents;
+    var endT = play.gatherT + 1.4;
+    play.outsAdded = (play.outsAdded || 0) + outs.length;
+    var batterIt = null;
+    intents.forEach(function (it) {
+      if (it.isBatter) batterIt = it;
+      if (it.hold) { play.newBases[it.from - 1] = it.kid; return; }
+      play.runnerMoves.push({ kid: it.kid, from: it.from, to: it.to,
+                              t0: it.isBatter ? 0.1 : 0.15, t1: it.t1,
+                              out: !!it.out, outT: it.outT });
+      endT = Math.max(endT, it.t1);
+      if (it.out) return;
+      if (it.to >= 4) play.runs++;
+      else play.newBases[it.to - 1] = it.kid;
+    });
+
+    if (play.tagPlay) {
+      // fly ball already caught; this throw was for the tagging runner
+      if (outs.length) {
+        play.info = "DOUBLED OFF AT THE PLATE!";
+        say("doubleplay", { F: play.fielderKid.nick });
+      } else if (play.runs > 0) {
+        play.type = "sacfly";
+        play.info = "SAC FLY — the run scores";
+        say("sacfly", { B: play.batter.nick });
+      }
+    } else if (play.type !== "error") {
+      if (outs.length >= 2) {
+        play.type = "doubleplay";
+        play.info = "DOUBLE PLAY!";
+        say("doubleplay", { F: play.fielderKid.nick });
+      } else if (outs.length === 1) {
+        if (outs[0].isBatter) {
+          play.type = "groundout";
+          play.info = "OUT at first!";
+          say("groundout", { B: play.batter.nick, F: play.fielderKid.nick });
+        } else {
+          play.type = "forceout";
+          play.info = outs[0].to >= 4 ? "OUT AT HOME!" :
+                      "FORCE OUT at " + ["", "first", "second", "third"][outs[0].to];
+          say("groundout", { B: outs[0].kid.nick, F: play.fielderKid.nick });
+        }
+      } else {
+        var names = ["", "single", "double", "triple"];
+        play.type = names[Math.min(3, Math.max(1, batterIt ? batterIt.to : 1))];
+        battingTeam().hits++;
+        play.info = play.squirrel ? "SQUIRREL! Everybody runs!"
+                  : play.type.toUpperCase() + "! " + play.batter.nick;
+        if (play.squirrel) say("squirrel", {});
+        else if (play.hasWall) say("wallBall", { B: play.batter.nick });
+        else say(play.type, { B: play.batter.nick });
+      }
+    }
+    var lastThrow = play.throwChain && play.throwChain.length
+      ? play.throwChain[play.throwChain.length - 1].t1 : 0;
+    play.duration = Math.max(endT, lastThrow, throwT || 0) + 1.2;
+  }
+
   function resolveGroundBall(play, best, runnersOn, res, proj) {
     var b = play.batter;
     var tg = best.t, pg = { x: best.x, y: best.y };
     var batSpd = runSpd(b);
     var infield = pg.y < 88 && Math.abs(pg.x) < 88 && tg < 2.1;
+    play.infield = infield;
+    play.fielderKid = best.kid;
+    play.fielderPos = best.pos;
+    play.gatherT = tg;
+    play.gatherPos = pg;
     play.events.push({ t: tg, type: "field", pos: best.pos });
 
+    var squirrel = false;
     if (infield) {
-      var t1 = 0.3 + F.base / batSpd;                       // batter to 1st
-      var throw1 = tg + 0.45 + dist(pg, baseXY(1)) / armSpd(best.kid);
-      // First base gets covered — by the pitcher if the first baseman has the ball
       cover(play, best.pos === "1B" ? "P" : "1B", baseXY(1), 0.15);
+      cover(play, best.pos === "SS" ? "2B" : "SS", baseXY(2), 0.15);
+      cover(play, "3B", baseXY(3), 0.25);
 
       // Crazy-bunt chaos: half the time the defense just falls over itself
       if (play.chaos && Math.random() < 0.5) {
         play.type = "error";
-        play.runnerMoves.push({ kid: b, from: 0, to: 1, t0: 0.1, t1: t1 });
+        var t1c = 0.3 + F.base / batSpd;
+        play.runnerMoves.push({ kid: b, from: 0, to: 1, t0: 0.1, t1: t1c });
         play.newBases[0] = b;
+        var endC = t1c;
+        runnersOn.forEach(function (r, i) {
+          if (!r) return;
+          var to = Math.min(4, i + 2);
+          var tt = 0.15 + (to - i - 1) * F.base / runSpd(r);
+          play.runnerMoves.push({ kid: r, from: i + 1, to: to, t0: 0.15, t1: tt });
+          if (to >= 4) play.runs++;
+          else play.newBases[to - 1] = r;
+          endC = Math.max(endC, tt);
+        });
         play.info = "BUNT CHAOS! Everybody's safe!";
         say("error", { F: best.kid.nick });
-        advanceTrailing(play, runnersOn, [0], tg);
-        play.duration = Math.max(t1, tg + 1.5) + 1.2;
+        play.duration = Math.max(endC, tg + 1.5) + 1.2;
         return play;
       }
-
-      // Force at second? (runner on 1st)
-      if (runnersOn[0] && g.outs < 2) {
-        var r1 = runnersOn[0];
-        var r1t = 0.25 + F.base / runSpd(r1);
-        var throw2 = tg + 0.4 + dist(pg, baseXY(2)) / armSpd(best.kid);
-        if (throw2 < r1t - 0.05) {
-          // Force out at 2nd; try to turn two
-          var pivotPos = best.pos === "SS" ? "2B" : "SS";
-          var pivotKid = fielderAt(pivotPos);
-          cover(play, pivotPos, baseXY(2), 0.1);
-          var dpThrow = throw2 + 0.45 + F.base / armSpd(pivotKid);
-          play.events.push({ t: throw2, type: "throw", from: pg, to: baseXY(2) });
-          play.events.push({ t: throw2, type: "out", base: 2 });
-          play.runnerMoves.push({ kid: r1, from: 1, to: 2, t0: 0.1, t1: r1t, out: true, outT: throw2 });
-          if (dpThrow < t1 - 0.06 && g.outs < 2) {
-            play.type = "doubleplay";
-            play.outsAdded = 2;
-            play.events.push({ t: dpThrow, type: "throw", from: baseXY(2), to: baseXY(1) });
-            play.events.push({ t: dpThrow, type: "out", base: 1 });
-            play.runnerMoves.push({ kid: b, from: 0, to: 1, t0: 0.1, t1: t1, out: true, outT: dpThrow });
-            play.info = "DOUBLE PLAY!";
-            say("doubleplay", { F: best.kid.nick });
-            play.throwChain = [{ t0: throw2 - (throw2 - tg) * 0.4, from: pg, to: baseXY(2), t1: throw2 },
-                               { t0: throw2 + 0.45, from: baseXY(2), to: baseXY(1), t1: dpThrow }];
-          } else {
-            play.type = "forceout";
-            play.outsAdded = 1;
-            play.runnerMoves.push({ kid: b, from: 0, to: 1, t0: 0.1, t1: t1 });
-            play.newBases[0] = b;
-            play.info = "FORCE OUT at second";
-            say("groundout", { B: r1.nick, F: best.kid.nick });
-            play.throwChain = [{ t0: tg + 0.2, from: pg, to: baseXY(2), t1: throw2 }];
-          }
-          advanceTrailing(play, runnersOn, [0], tg);
-          play.duration = Math.max(t1, throw1, tg + 1.5) + 1.0;
-          return play;
-        }
+    } else {
+      squirrel = Math.random() < 0.045;
+      if (squirrel) {
+        play.squirrel = { t0: tg, x: pg.x, y: pg.y };
+        play.events.push({ t: tg, type: "squirrel" });
       }
-
-      // Throw to first — unless the throw sails into the rose bushes
-      if (throw1 < t1 - 0.04 && Math.random() < (11 - best.kid.arm) * 0.012) {
-        play.type = "error";
-        play.outsAdded = 0;
-        play.runnerMoves.push({ kid: b, from: 0, to: 1, t0: 0.1, t1: t1 });
-        play.newBases[0] = b;
-        play.info = "WILD THROW! Error on " + best.kid.nick;
-        say("error", { F: best.kid.nick });
-        play.throwChain = [{ t0: tg + 0.25, from: pg, to: [BYB.BASES[1][0] + 14, BYB.BASES[1][1] + 10], t1: throw1 }];
-        advanceTrailing(play, runnersOn, [0], tg);
-        play.duration = Math.max(t1, throw1) + 1.4;
-        return play;
-      }
-      if (throw1 < t1 - 0.04) {
-        play.type = "groundout";
-        play.outsAdded = 1;
-        play.events.push({ t: throw1, type: "out", base: 1 });
-        play.runnerMoves.push({ kid: b, from: 0, to: 1, t0: 0.1, t1: t1, out: true, outT: throw1 });
-        play.info = "GROUNDED OUT to " + best.kid.nick;
-        say("groundout", { B: b.nick, F: best.kid.nick });
-        play.throwChain = [{ t0: tg + 0.25, from: pg, to: baseXY(1), t1: throw1 }];
-        // Runners on 2nd/3rd move up on the out (if not the 3rd out)
-        if (g.outs + 1 < 3) advanceTrailing(play, runnersOn, [], tg, true);
-        play.duration = Math.max(t1, throw1) + 1.4;
-        return play;
-      }
-      // Infield single
-      play.type = "single";
-      play.outsAdded = 0;
-      play.runnerMoves.push({ kid: b, from: 0, to: 1, t0: 0.1, t1: t1 });
-      play.newBases[0] = b;
-      play.info = "INFIELD SINGLE! " + b.nick + " beats it out!";
-      battingTeam().hits++;
-      say("single", { B: b.nick });
-      advanceTrailing(play, runnersOn, [0], tg);
-      play.duration = Math.max(t1, throw1) + 1.2;
-      return play;
+      var cutoffPos = pg.x < 0 ? "SS" : "2B";
+      cover(play, cutoffPos, [(pg.x + baseXY(2)[0]) / 2, (pg.y + baseXY(2)[1]) / 2], 0.25);
+      cover(play, cutoffPos === "SS" ? "2B" : "SS", baseXY(2), 0.25);
+      cover(play, "1B", baseXY(1), 0.3);
+      cover(play, "3B", baseXY(3), 0.3);
     }
 
-    // ---- Outfield hit ----
-    // Occasionally the neighborhood squirrel makes off with the ball
-    var squirrel = Math.random() < 0.045;
-    if (squirrel) {
-      play.squirrel = { t0: tg, x: pg.x, y: pg.y };
-      play.events.push({ t: tg, type: "squirrel" });
+    // how far does the batter try to go? (respecting the fielder's arm)
+    var batBases = 1;
+    if (!infield) {
+      var thr2 = tg + 0.9 + (squirrel ? 1.8 : 0) + dist(pg, baseXY(2)) / armSpd(best.kid);
+      var thr3 = tg + 0.9 + (squirrel ? 1.8 : 0) + dist(pg, baseXY(3)) / armSpd(best.kid);
+      var t2 = 0.3 + 2 * F.base / batSpd, t3 = 0.3 + 3 * F.base / batSpd;
+      if (t2 < thr2 + 0.35) batBases = 2;
+      if (batBases === 2 && t3 < thr3 + 0.25) batBases = 3;
+      if (squirrel) batBases = Math.min(3, batBases + 1);
+      // reckless speedsters stretch anyway sometimes — and can get gunned down
+      if (batBases === 1 && b.spd >= 8 && t2 < thr2 + 0.5 && Math.random() < 0.4) batBases = 2;
     }
-    // The infield scrambles: cutoff man goes out, everyone else covers a bag
-    var cutoffPos = pg.x < 0 ? "SS" : "2B";
-    var otherMidPos = cutoffPos === "SS" ? "2B" : "SS";
-    cover(play, cutoffPos, [(pg.x + baseXY(2)[0]) / 2, (pg.y + baseXY(2)[1]) / 2], 0.25);
-    cover(play, otherMidPos, baseXY(2), 0.25);
-    cover(play, "1B", baseXY(1), 0.3);
-    cover(play, "3B", baseXY(3), 0.3);
-    // pick-up + wind-up before the relay comes back in
-    var relayT = tg + 1.2 + (squirrel ? 1.8 : 0) + dist(pg, baseXY(2)) / armSpd(best.kid);
-    // the relay throw is visible: outfielder fires it back in to second
-    play.throwChain = [{ t0: tg + (squirrel ? 2.2 : 0.7), from: pg, to: baseXY(2), t1: relayT }];
-    var bases = 1;
-    var t2 = 0.3 + 2 * F.base / batSpd, t3 = 0.3 + 3 * F.base / batSpd;
-    if (t2 < relayT + 0.8) bases = 2;
-    if (t3 < relayT + 0.4 && bases === 2) bases = 3;
-    if (squirrel) bases = Math.min(3, bases + 1);
-    // A dash of daring for fast kids
-    if (bases === 1 && b.spd >= 8 && t2 < relayT + 1.4 && Math.random() < 0.4) bases = 2;
 
-    var names = ["", "single", "double", "triple"];
-    play.type = names[bases];
-    battingTeam().hits++;
-    var arriveT = 0.3 + bases * F.base / batSpd;
-    play.runnerMoves.push({ kid: b, from: 0, to: bases, t0: 0.1, t1: arriveT });
-    play.newBases[bases - 1] = b;
-    play.info = squirrel ? "SQUIRREL! Everybody runs!" : play.type.toUpperCase() + "! " + b.nick;
-    if (squirrel) say("squirrel", {});
-    else if (play.hasWall) say("wallBall", { B: b.nick });
-    else say(play.type, { B: b.nick });
+    var gatherDelay = infield ? 0.45 : 0.9;   // outfielders need a bigger wind-up
+    play.intents = buildIntents(play, runnersOn, tg, batBases, squirrel);
+    play.throwOpts = throwOptions(play, play.intents, tg + (squirrel ? 1.8 : 0), pg, best.kid, gatherDelay);
+    var ai = pickAiThrow(play.throwOpts);
 
-    var endT = Math.max(arriveT, relayT);
-    runnersOn.forEach(function (r, i) {
-      if (!r) return;
-      var from = i + 1;
-      var extra = ((r.spd >= 6 && tg > 1.5) || bases >= 2 ? 1 : 0) + (squirrel ? 1 : 0);
-      var to = Math.min(4, from + bases + extra);
-      // Don't pass the batter or another runner
-      while (to < 4 && play.newBases[to - 1]) to++;
-      var t1r = 0.15 + (to - from) * F.base / runSpd(r);
-      play.runnerMoves.push({ kid: r, from: from, to: to, t0: 0.15, t1: t1r });
-      if (to >= 4) play.runs++;
-      else play.newBases[to - 1] = r;
-      endT = Math.max(endT, t1r);
-    });
-    play.duration = endT + 1.3;
+    if (fieldingTeam().human) {
+      play.decision = { pending: true, timer: 2.4, ai: ai };
+      play.duration = tg + 9;   // provisional; finalized when the throw happens
+    } else {
+      applyThrow(play, ai);
+    }
     return play;
-  }
-
-  // Runners not involved in a force move up one base where open
-  function advanceTrailing(play, runnersOn, skipIdx, tg, onOut) {
-    for (var i = 2; i >= 0; i--) {
-      if (!runnersOn[i] || skipIdx.indexOf(i) >= 0) continue;
-      var r = runnersOn[i], from = i + 1, to = from + 1;
-      if (from === 3) {
-        // Runner on 3rd scores on ground ball if fast, else holds
-        if (r.spd >= 5 || tg > 1.4) {
-          var t1 = 0.2 + F.base / runSpd(r);
-          play.runnerMoves.push({ kid: r, from: 3, to: 4, t0: 0.2, t1: t1 });
-          play.runs++;
-          continue;
-        }
-        play.newBases[2] = r;
-        continue;
-      }
-      if (play.newBases[to - 1]) { play.newBases[from - 1] = r; continue; }
-      var tt = 0.2 + F.base / runSpd(r);
-      play.runnerMoves.push({ kid: r, from: from, to: to, t0: 0.2, t1: tt });
-      play.newBases[to - 1] = r;
-    }
   }
 
   function finishPlay() {
@@ -1004,6 +1154,7 @@ BYB.Game = function (playerKids, cpuKids, innings, opts) {
     if (g.commentT > 0) g.commentT -= dt;
     if (g.shake > 0) g.shake = Math.max(0, g.shake - dt);
     if (g.slumpT > 0) g.slumpT = Math.max(0, g.slumpT - dt);
+    if (g.lastPitch && g.lastPitch.ttl > 0) g.lastPitch.ttl -= dt;
     g.fx.forEach(function (f) { f.t += dt; });
     g.fx = g.fx.filter(function (f) { return f.t < 3; });
 
@@ -1065,6 +1216,14 @@ BYB.Game = function (playerKids, cpuKids, innings, opts) {
     }
 
     if (g.state === "live") {
+      // throw decision: the world freezes at the gather while you pick a base
+      var dec = g.play.decision;
+      if (dec && dec.pending && g.liveT + dt >= g.play.gatherT) {
+        g.liveT = g.play.gatherT;
+        dec.timer -= dt;
+        if (dec.timer <= 0) g.chooseThrow(dec.ai);
+        return;
+      }
       g.liveT += dt;
       if (g.swing) g.swing.t += dt;
       g.play.events.forEach(function (e) {

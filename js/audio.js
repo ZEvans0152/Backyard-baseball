@@ -27,19 +27,31 @@ BYB.SFX = (function () {
   }
 
   return {
-    // Browser text-to-speech announcer (toggled from the menu). Each line gets a
-    // slightly random pitch/rate so the booth never sounds the same twice.
+    // Browser text-to-speech announcer booth (toggled from the menu).
+    // Two personas: Skip (0) calls the action low and steady; Scooter (1)
+    // does the color commentary fast and squeaky. Important calls (homers,
+    // strikeouts, walk-ups) interrupt; chatter never stomps a line mid-call.
     tts: true,
-    speak: function (text) {
+    speak: function (text, persona, important) {
       if (!this.tts) return;
       try {
         var synth = window.speechSynthesis;
         if (!synth) return;
-        synth.cancel();                       // don't queue up a backlog of calls
-        var u = new SpeechSynthesisUtterance(text.replace(/[{}]/g, ""));
-        u.rate = 1.02 + Math.random() * 0.18;
-        u.pitch = 1.05 + Math.random() * 0.5;
-        u.volume = 0.9;
+        if (synth.speaking && !important) return;
+        synth.cancel();
+        var u = new SpeechSynthesisUtterance(text.replace(/[{}★⭐🏆]/g, ""));
+        var voices = synth.getVoices().filter(function (v) {
+          return v.lang && v.lang.indexOf("en") === 0;
+        });
+        if (voices.length) u.voice = voices[(persona || 0) % voices.length];
+        if (persona === 1) {
+          u.rate = 1.18 + Math.random() * 0.1;
+          u.pitch = 1.5 + Math.random() * 0.2;
+        } else {
+          u.rate = 1.0 + Math.random() * 0.08;
+          u.pitch = 0.85 + Math.random() * 0.15;
+        }
+        u.volume = 0.95;
         synth.speak(u);
       } catch (e) { /* announcer is optional */ }
     },

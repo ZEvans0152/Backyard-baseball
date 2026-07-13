@@ -204,17 +204,18 @@ BYB.Render = (function () {
         var bxx = sx(pos.x, Math.max(0, pos.d));
         var byy = sy(pos.z, Math.max(0, pos.d));
         var r = 1.5 + 9.5 * pp;
-        if (p.spec.special || p.eagle) {
-          var trail = p.spec.fx === "fire" ? [255, 120, 0]
-                    : p.spec.fx === "rainbow" ? [200, 60, 255]
-                    : p.eagle ? [80, 160, 255] : [160, 220, 255];
-          for (var i = 0; i < 5; i++) {
-            ctx.fillStyle = "rgba(" + trail[0] + "," + trail[1] + "," + trail[2] + "," + (0.5 - i * 0.09) + ")";
-            var back = g.pitchPos(p, Math.max(0, p.t - 0.02 * (i + 1)));
-            ctx.beginPath();
-            ctx.arc(sx(back.x, back.d), sy(back.z, back.d), r * (1.3 - i * 0.15), 0, Math.PI * 2);
-            ctx.fill();
-          }
+        // every pitch leaves a trail; specials burn brighter
+        var tc = p.spec.trail || 0xffffff;
+        var trail = [(tc >> 16) & 255, (tc >> 8) & 255, tc & 255];
+        if (p.eagle) trail = [80, 160, 255];
+        var baseA = p.spec.special || p.eagle ? 0.5 : 0.28;
+        for (var i = 0; i < 5; i++) {
+          ctx.fillStyle = "rgba(" + trail[0] + "," + trail[1] + "," + trail[2] + "," +
+                          Math.max(0, baseA - i * baseA / 5) + ")";
+          var back = g.pitchPos(p, Math.max(0, p.t - 0.02 * (i + 1)));
+          ctx.beginPath();
+          ctx.arc(sx(back.x, back.d), sy(back.z, back.d), r * (1.2 - i * 0.15), 0, Math.PI * 2);
+          ctx.fill();
         }
         ctx.fillStyle = "#fff";
         ctx.beginPath(); ctx.arc(bxx, byy, r, 0, Math.PI * 2); ctx.fill();
@@ -608,6 +609,44 @@ BYB.Render = (function () {
       roundRect(ctx, W / 2 - tw / 2 - 16, H - 46, tw + 32, 32, 8); ctx.fill();
       ctx.fillStyle = "#fff";
       ctx.fillText(g.comment, W / 2 - tw / 2, H - 24);
+    }
+
+    // radar gun
+    if (g.lastPitch && g.lastPitch.ttl > 0 && g.view !== "field") {
+      ctx.font = "bold 20px 'Trebuchet MS'";
+      var mw = ctx.measureText(g.lastPitch.text).width;
+      ctx.fillStyle = "rgba(20,30,20,.8)";
+      roundRect(ctx, W / 2 - mw / 2 - 14, 76, mw + 28, 32, 8); ctx.fill();
+      ctx.fillStyle = "#9fe870";
+      ctx.fillText(g.lastPitch.text, W / 2 - mw / 2, 99);
+    }
+
+    // throw-decision menu: pick a base while the play hangs in the air
+    if (g.state === "live" && g.play && g.play.decision && g.play.decision.pending &&
+        g.liveT >= g.play.gatherT - 0.05) {
+      var dec = g.play.decision, opts = g.play.throwOpts;
+      ctx.fillStyle = "rgba(20,30,20,.9)";
+      roundRect(ctx, W / 2 - 260, H - 128, 520, 104, 14); ctx.fill();
+      ctx.fillStyle = "#ffd23f";
+      ctx.font = "bold 18px 'Trebuchet MS'";
+      ctx.fillText("MAKE THE THROW!", W / 2 - 245, H - 102);
+      var labels = ["", "FIRST", "SECOND", "THIRD", "HOME"];
+      for (var bI2 = 1; bI2 <= 4; bI2++) {
+        var o = opts[bI2];
+        var bx2 = W / 2 - 245 + (bI2 - 1) * 125;
+        ctx.fillStyle = o && o.canOut ? "#2e7d32" : "rgba(255,255,255,.12)";
+        roundRect(ctx, bx2, H - 90, 115, 40, 8); ctx.fill();
+        ctx.fillStyle = o && o.canOut ? "#b9f6ca" : "#ddd";
+        ctx.font = "bold 14px 'Trebuchet MS'";
+        ctx.fillText("[" + bI2 + "] " + labels[bI2], bx2 + 10, H - 72);
+        ctx.font = "10px 'Trebuchet MS'";
+        ctx.fillText(o && o.canOut ? "OUT!" : (o && o.target ? "close..." : "no play"), bx2 + 10, H - 58);
+      }
+      // decision clock
+      ctx.fillStyle = "#333";
+      ctx.fillRect(W / 2 - 245, H - 40, 490, 8);
+      ctx.fillStyle = "#ff9800";
+      ctx.fillRect(W / 2 - 245, H - 40, 490 * BYB.clamp(dec.timer / 2.4, 0, 1), 8);
     }
 
     // walk-up card

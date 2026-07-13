@@ -145,15 +145,16 @@ BYB.ZONE = { left: -0.85, right: 0.85, bot: 1.4, top: 3.4 };
 /* The full arsenal. breakX/breakY bend the path toward the plate; zig adds an
  * S-wiggle on the way in; arc floats the whole flight. Specials cost a full
  * mojo meter and get their own visual effects (fx). */
+/* windT = delivery length (s); style shapes the 3D windup; trail colors the streak. */
 BYB.PITCHES = {
-  fastball:  { label: "Fastball",  key: "1", velo: 1.00, breakX: 0.0,  breakY: 0.0,  zig: 0,   arc: 0,   wobble: 0.12 },
-  curveball: { label: "Curveball", key: "2", velo: 0.84, breakX: -1.1, breakY: -1.4, zig: 0,   arc: 0,   wobble: 0.2 },
-  screwball: { label: "Screwball", key: "3", velo: 0.86, breakX: 1.1,  breakY: -0.6, zig: 0,   arc: 0,   wobble: 0.2 },
-  changeup:  { label: "Changeup",  key: "4", velo: 0.70, breakX: -0.3, breakY: -1.0, zig: 0,   arc: 0,   wobble: 0.3 },
+  fastball:  { label: "Fastball",  key: "1", velo: 1.00, breakX: 0.0,  breakY: 0.0,  zig: 0, arc: 0, wobble: 0.12, windT: 0.5,  style: "power",  trail: 0xffffff },
+  curveball: { label: "Curveball", key: "2", velo: 0.84, breakX: -1.1, breakY: -1.4, zig: 0, arc: 0, wobble: 0.2,  windT: 0.78, style: "loop",   trail: 0x7fc4ff },
+  screwball: { label: "Screwball", key: "3", velo: 0.86, breakX: 1.1,  breakY: -0.6, zig: 0, arc: 0, wobble: 0.2,  windT: 0.68, style: "loop",   trail: 0xffd27f },
+  changeup:  { label: "Changeup",  key: "4", velo: 0.70, breakX: -0.3, breakY: -1.0, zig: 0, arc: 0, wobble: 0.3,  windT: 0.72, style: "off",    trail: 0xc9a0ff },
   // ---- mojo specials ----
-  fireball:  { label: "FIREBALL",       key: "1", velo: 1.28, breakX: 0.0, breakY: -0.3, zig: 0,   arc: 0,   wobble: 0.4, special: true, fx: "fire" },
-  crazyball: { label: "CRAZY BALL",     key: "2", velo: 0.82, breakX: 0.0, breakY: -0.6, zig: 1.5, arc: 0,   wobble: 0.5, special: true, fx: "rainbow" },
-  floater:   { label: "SLO-MO FLOATER", key: "3", velo: 0.48, breakX: 0.3, breakY: -1.6, zig: 0.4, arc: 2.2, wobble: 0.5, special: true, fx: "sparkle" },
+  fireball:  { label: "FIREBALL",       key: "1", velo: 1.28, breakX: 0.0, breakY: -0.3, zig: 0,   arc: 0,   wobble: 0.4, windT: 0.85, style: "power", trail: 0xff6a00, special: true, fx: "fire" },
+  crazyball: { label: "CRAZY BALL",     key: "2", velo: 0.82, breakX: 0.0, breakY: -0.6, zig: 1.5, arc: 0,   wobble: 0.5, windT: 0.7,  style: "wild",  trail: 0xff44dd, special: true, fx: "rainbow" },
+  floater:   { label: "SLO-MO FLOATER", key: "3", velo: 0.48, breakX: 0.3, breakY: -1.6, zig: 0.4, arc: 2.2, wobble: 0.5, windT: 0.95, style: "moon",  trail: 0xbfe8ff, special: true, fx: "sparkle" },
 };
 
 BYB.rand = function (a, b) { return a + Math.random() * (b - a); };

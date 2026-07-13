@@ -146,6 +146,24 @@ kbd {
 }
 .small-btn:hover { background: rgba(255,255,255,.1); }
 
+/* ---- Lineup editor ---- */
+#lineup h2 { color: #ffd23f; text-shadow: 2px 2px 0 rgba(0,0,0,.4); }
+.lineup-sub { color: #d8f3c8; font-size: 13px; margin: 6px 0 12px; }
+#lineup-rows { display: flex; flex-direction: column; gap: 4px; width: 560px; }
+.lu-row {
+  display: flex; align-items: center; gap: 10px;
+  background: rgba(0,0,0,.28); border-radius: 8px; padding: 5px 12px; font-size: 14px;
+}
+.lu-row .lu-ord { width: 20px; color: #9fe870; font-weight: bold; }
+.lu-row .lu-name { flex: 1; }
+.lu-row .lu-stats { color: #aaa; font-size: 11px; }
+.lu-row button {
+  background: #23531f; border: 1px solid #7ec850; color: #fff;
+  border-radius: 6px; cursor: pointer; padding: 2px 8px; font-size: 13px;
+}
+.lu-row button:hover { background: #ffd23f; color: #333; }
+.lu-row .lu-pitch.on { background: #ffd23f; color: #5c2e00; border-color: #fff; }
+
 /* ---- Season hub ---- */
 #season h2 { color: #ffd23f; text-shadow: 2px 2px 0 rgba(0,0,0,.4); font-size: 34px; }
 #season-cols { display: flex; gap: 24px; margin: 14px 0 6px; width: 100%; justify-content: center; }

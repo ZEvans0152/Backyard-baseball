@@ -42,17 +42,29 @@ python3 -m http.server 8000
    - Hold <kbd>SHIFT</kbd> for a **power swing** — more pop, smaller windows.
    - Press <kbd>B</kbd> to square up a **bunt** — huge contact window, soft
      tap in front of the plate.
+4. **Set your lineup** — before every game you pick the **batting order**
+   (▲▼ to shuffle) and tap the ⚾ to choose your **starting pitcher**. In
+   season mode it's saved, and you can retool any time from the hub.
 5. **Pitching**:
    - Aim anywhere (in or out of the zone) with the mouse.
    - Choose your pitch with <kbd>1</kbd> Fastball, <kbd>2</kbd> Curveball,
      <kbd>3</kbd> Screwball, <kbd>4</kbd> Changeup, then click to throw —
-     your pitcher goes into a full leg-kick delivery and releases.
-   - Your pitcher **tires out** over the game — the arm-strength bar shows it.
-     Tired pitchers lose velocity and location.
-6. **Base stealing** — with a runner on and the pitcher in his windup, press
+     each pitch has its own delivery (over-the-top heat, loopy curve windup,
+     the changeup's hesitation, windmills for the specials).
+   - Every pitch shows on the **radar gun** ("58 MPH — CURVEBALL") and leaves
+     a color-coded **trail** on its way to the plate. Velocity, movement, and
+     control all come from your pitcher's stats — and from fatigue: the
+     arm-strength bar drains as the game goes on.
+6. **Fielding — you make the throw**: when your fielder gathers a ball with
+   runners moving, time freezes and the throw menu pops up. Press
+   <kbd>1</kbd>–<kbd>4</kbd> to fire to first/second/third/home. Green means
+   an out is on; "close..." means it's a gamble; weak arms can airmail it
+   into the rose bushes. Force plays at second turn two automatically when
+   the relay beats the batter. Dawdle and your fielder makes the safe throw.
+7. **Base stealing** — with a runner on and the pitcher in his windup, press
    <kbd>S</kbd> to send the lead runner. Success depends on the runner's speed
    against the catcher's arm. The other team's speedsters will try it on you too.
-7. **Mojo meter** — big plays (hits, runs, strikeouts, double plays, caught
+8. **Mojo meter** — big plays (hits, runs, strikeouts, double plays, caught
    stealings) fill it. When it's full, press <kbd>E</kbd>:
    - **On the mound** it opens the special-pitch menu:
      <kbd>1</kbd> **Fireball** (blazing heat with a flame trail),
@@ -72,9 +84,10 @@ python3 -m http.server 8000
 - **Cutscene moments**: a tracking-camera walk-up for every batter with a
   "NOW BATTING" card and personal jingle, a head-hanging trudge after a
   strikeout, and bat flips + fireworks + confetti + a chase cam on homers.
-- **A talking announcer** (browser speech synthesis — toggle it on the menu)
-  who calls every play with lines like *"{B} played that like it was a live
-  raccoon. Everybody's safe!"* at a slightly different pitch every time.
+- **A two-man announcer booth** (browser speech synthesis — toggle on the
+  menu): Skip calls the action low and steady, Scooter squeaks the color
+  commentary, and the big calls — homers, strikeouts, walk-ups — cut in
+  over the chatter.
 - **Errors**: low-fielding kids drop fly balls and airmail throws into the
   rose bushes. The scorekeeper (it's a dog) marks an E.
 - **The squirrel**: every so often a squirrel steals a ball hit to the
