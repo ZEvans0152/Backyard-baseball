@@ -134,6 +134,28 @@ BYB.SFX = (function () {
         o.start(t); o.stop(t + 0.6);
       });
     },
+    // Each kid gets their own 5-note walk-up riff, derived from their name.
+    jingle: function (seed) {
+      play(function (c) {
+        var h = 0;
+        for (var i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+        var scale = [261.6, 293.7, 329.6, 392.0, 440.0, 523.3];  // C major pentatonic
+        var t = c.currentTime;
+        for (var n = 0; n < 5; n++) {
+          var f = scale[(h >> (n * 3)) % scale.length] * (n === 4 ? 2 : 1);
+          var o = c.createOscillator();
+          o.type = (h % 2) ? "square" : "triangle";
+          o.frequency.value = f;
+          var g = c.createGain();
+          var t0 = t + n * 0.13;
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.exponentialRampToValueAtTime(0.12, t0 + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.14);
+          o.connect(g).connect(c.destination);
+          o.start(t0); o.stop(t0 + 0.16);
+        }
+      });
+    },
     // Ball smacking the wooden fence.
     thud: function () {
       play(function (c) {

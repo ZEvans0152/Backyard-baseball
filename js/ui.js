@@ -1,8 +1,9 @@
-/* DOM overlays: main menu, schoolyard draft, game-over screen. */
+/* DOM overlays: main menu, schoolyard draft, season hub, game-over screen. */
 var BYB = window.BYB || (window.BYB = {});
 
 BYB.UI = (function () {
   var innings = 3;
+  var mode = "quick";           // "quick" | "season"
   var onGameStart = null;
 
   function $(id) { return document.getElementById(id); }
@@ -23,14 +24,61 @@ BYB.UI = (function () {
         BYB.SFX.tts = b.dataset.tts === "1";
       });
     });
+    document.querySelectorAll(".diff-opt").forEach(function (b) {
+      b.addEventListener("click", function () {
+        document.querySelectorAll(".diff-opt").forEach(function (x) { x.classList.remove("selected"); });
+        b.classList.add("selected");
+        BYB.settings.difficulty = b.dataset.diff;
+      });
+    });
+
     $("btn-play").addEventListener("click", function () {
       BYB.SFX.ding();
+      mode = "quick";
       $("menu").classList.add("hidden");
       showDraft();
     });
-    $("btn-again").addEventListener("click", function () {
-      location.reload();
+    $("btn-season").addEventListener("click", function () {
+      BYB.SFX.ding();
+      mode = "season";
+      BYB.Season.clear();
+      $("menu").classList.add("hidden");
+      showDraft();
     });
+    $("btn-continue").addEventListener("click", function () {
+      BYB.SFX.ding();
+      mode = "season";
+      $("menu").classList.add("hidden");
+      showSeasonHub();
+    });
+    $("btn-next-game").addEventListener("click", function () {
+      var next = BYB.Season.nextGame();
+      if (!next) return;
+      BYB.SFX.ding();
+      $("season").classList.add("hidden");
+      onGameStart(next.myKids, next.oppKids, next.innings,
+                  { homeName: next.oppName, season: true, champ: next.champ });
+    });
+    $("btn-abandon").addEventListener("click", function () {
+      BYB.Season.clear();
+      $("season").classList.add("hidden");
+      $("menu").classList.remove("hidden");
+      refreshContinue();
+    });
+    $("btn-again").addEventListener("click", function () {
+      if (mode === "season" && BYB.Season.get()) {
+        $("gameover").classList.add("hidden");
+        showSeasonHub();
+      } else {
+        location.reload();
+      }
+    });
+    refreshContinue();
+  }
+
+  function refreshContinue() {
+    var saved = BYB.Season.load();
+    $("btn-continue").classList.toggle("hidden", !saved || saved.done);
   }
 
   // ---------- draft ----------
@@ -40,6 +88,10 @@ BYB.UI = (function () {
     var draftEl = $("draft"), poolEl = $("draft-pool");
     draftEl.classList.remove("hidden");
     poolEl.innerHTML = "";
+    $("draft-sub").textContent = mode === "season"
+      ? "Pick your 9 for the whole season. The rival squads form from who's left."
+      : "Pick your squad. The Crushers' captain picks after you. 9 kids each.";
+    $("cpu-team-name").textContent = mode === "season" ? "Rival captains are waiting..." : "Crushers";
 
     var cards = pool.map(function (kid, i) {
       var el = document.createElement("div");
@@ -62,11 +114,10 @@ BYB.UI = (function () {
       $("my-team").innerHTML = mine.map(function (k) { return "<li>" + k.nick + " — " + k.name + "</li>"; }).join("");
       $("cpu-team").innerHTML = theirs.map(function (k) { return "<li>" + k.nick + " — " + k.name + "</li>"; }).join("");
       $("draft-title").textContent = mine.length >= 9
-        ? "Squads are set!" : "SCHOOLYARD DRAFT — your pick! (" + (9 - mine.length) + " left)";
+        ? "Squad is set!" : "SCHOOLYARD DRAFT — your pick! (" + (9 - mine.length) + " left)";
     }
 
     function cpuPick() {
-      // CPU captain grabs the best overall kid left
       var bi = -1, bs = -1;
       pool.forEach(function (k, i) {
         if (taken[i]) return;
@@ -86,22 +137,88 @@ BYB.UI = (function () {
       mine.push(pool[i]);
       cards[i].classList.add("taken");
       BYB.SFX.ding();
-      if (theirs.length < 9) cpuPick();
+      if (mode === "quick" && theirs.length < 9) cpuPick();
       refresh();
       if (mine.length >= 9) {
         setTimeout(function () {
           draftEl.classList.add("hidden");
-          onGameStart(mine, theirs, innings);
+          if (mode === "season") {
+            BYB.Season.newSeason(mine, innings);
+            showSeasonHub();
+          } else {
+            onGameStart(mine, theirs, innings, {});
+          }
         }, 700);
       }
     }
 
-    // CPU lost the coin flip: you pick first
     refresh();
+  }
+
+  // ---------- season hub ----------
+  function showSeasonHub() {
+    var s = BYB.Season.load();
+    if (!s) { $("menu").classList.remove("hidden"); return; }
+    var el = $("season");
+    el.classList.remove("hidden");
+
+    $("season-title").textContent = s.done
+      ? (s.champion ? "🏆 BACKYARD CHAMPIONS! 🏆" : "SEASON OVER — get 'em next summer")
+      : "SEASON — Game " + (s.gameIndex + 1) + " of " + s.schedule.length;
+
+    // standings
+    var rows = [["Sluggers (you)", s.w, s.l]].concat(
+      s.rivals.map(function (r) { return [r.name, r.w, r.l]; }));
+    rows.sort(function (a, b) { return b[1] - a[1]; });
+    $("season-standings").innerHTML =
+      "<table><tr><th>Team</th><th>W</th><th>L</th></tr>" +
+      rows.map(function (r) { return "<tr><td>" + r[0] + "</td><td>" + r[1] + "</td><td>" + r[2] + "</td></tr>"; }).join("") +
+      "</table>";
+
+    // schedule
+    $("season-schedule").innerHTML = s.schedule.map(function (gm, i) {
+      var tag = gm.champ ? '<span class="champ-tag">CHAMPIONSHIP</span>' : "Game " + (i + 1);
+      if (gm.played) {
+        var res = gm.my > gm.their
+          ? '<span class="win">W ' + gm.my + "–" + gm.their + "</span>"
+          : '<span class="loss">L ' + gm.my + "–" + gm.their + "</span>";
+        return '<div class="sched-line">' + tag + " vs " + gm.oppName + " — " + res + "</div>";
+      }
+      var opp = gm.champ ? "the top rival" : s.rivals[gm.opp].name;
+      var now = i === s.gameIndex ? " ← next" : "";
+      return '<div class="sched-line">' + tag + " vs " + opp + now + "</div>";
+    }).join("");
+
+    // batting stats for your team, best average first
+    var lines = s.myTeam.map(function (name) {
+      var k = BYB.Season.kidByName(name);
+      var st = s.stats[name] || { ab: 0, h: 0, hr: 0, rbi: 0, r: 0, sb: 0 };
+      return { nick: k ? k.nick : name, st: st };
+    }).sort(function (a, b) {
+      return (b.st.ab ? b.st.h / b.st.ab : 0) - (a.st.ab ? a.st.h / a.st.ab : 0);
+    });
+    $("season-stats").innerHTML =
+      "<table><tr><th>Player</th><th>AB</th><th>H</th><th>HR</th><th>RBI</th><th>R</th><th>SB</th><th>AVG</th></tr>" +
+      lines.map(function (L) {
+        return "<tr><td>" + L.nick + "</td><td>" + L.st.ab + "</td><td>" + L.st.h + "</td><td>" +
+               L.st.hr + "</td><td>" + L.st.rbi + "</td><td>" + L.st.r + "</td><td>" + L.st.sb +
+               "</td><td>" + BYB.Season.avg(L.st) + "</td></tr>";
+      }).join("") +
+      "</table>";
+
+    var next = BYB.Season.nextGame();
+    $("btn-next-game").style.display = s.done ? "none" : "";
+    if (next) {
+      $("btn-next-game").textContent = next.champ
+        ? "🏆 CHAMPIONSHIP vs " + next.oppName + "!"
+        : "PLAY GAME " + (next.index + 1) + ": vs " + next.oppName;
+    }
   }
 
   // ---------- game over ----------
   function showGameOver(game) {
+    if (mode === "season") BYB.Season.recordGame(game);
+
     var el = $("gameover");
     el.classList.remove("hidden");
     var s0 = game.score(0), s1 = game.score(1);
@@ -110,16 +227,34 @@ BYB.UI = (function () {
     $("go-title").style.color = won ? "#ffd23f" : "#eee";
     $("go-score").innerHTML =
       game.teams[0].name + " <b>" + s0 + "</b> — <b>" + s1 + "</b> " + game.teams[1].name;
+
+    // MVP: best batting line across both teams
+    var mvp = null, mvpScore = -1, mvpLine = "";
+    Object.keys(game.stats).forEach(function (name) {
+      var st = game.stats[name];
+      var sc = st.h + st.hr * 2 + st.rbi + st.r * 0.5 + st.sb * 0.5 + st.pk * 0.7;
+      if (sc > mvpScore) {
+        mvpScore = sc; mvp = name;
+        mvpLine = st.h + "-for-" + st.ab +
+                  (st.hr ? ", " + st.hr + " HR" : "") +
+                  (st.rbi ? ", " + st.rbi + " RBI" : "") +
+                  (st.pk ? ", " + st.pk + " K pitching" : "");
+      }
+    });
+
     var t0 = game.teams[0], t1 = game.teams[1];
     $("go-stats").innerHTML =
       "Line score: " + t0.name + " [" + t0.runs.join(" ") + "] · " + t1.name + " [" + t1.runs.join(" ") + "]<br>" +
       "Hits — " + t0.name + ": " + t0.hits + " (" + t0.homers + " HR) · " +
       t1.name + ": " + t1.hits + " (" + t1.homers + " HR)<br>" +
-      "Strikeouts thrown — you: " + t0.ks + " · them: " + t1.ks +
-      (won ? "<br><br>The Crushers have to carry the equipment bag home. Sweet victory!"
-           : "<br><br>Double or nothing tomorrow after school?");
+      (mvp && mvpScore > 0 ? "⭐ Player of the game: <b>" + mvp + "</b> (" + mvpLine + ")<br>" : "") +
+      (mode === "season"
+        ? "<br>Stats saved to your season."
+        : (won ? "<br>The other team carries the equipment bag home. Sweet victory!"
+               : "<br>Double or nothing tomorrow after school?"));
+    $("btn-again").textContent = mode === "season" ? "BACK TO SEASON" : "PLAY AGAIN";
     if (won) BYB.SFX.cheer(true); else BYB.SFX.groan();
   }
 
-  return { init: init, showGameOver: showGameOver };
+  return { init: init, showGameOver: showGameOver, showSeasonHub: showSeasonHub };
 })();

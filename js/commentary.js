@@ -85,11 +85,45 @@ BYB.LINES = {
     "Squirrel on the field! It's got the ball and zero respect for the rules!",
     "The squirrel strikes again! Extra bases for everybody, courtesy of nature!",
   ],
+  walkup: [
+    "Now batting... {B}! The crowd of nine kids and one dog goes wild!",
+    "Here comes {B}, doing the walk-up walk. Very professional.",
+    "{B} steps in, taps the plate, adjusts the helmet. All business.",
+    "Stepping up: {B}! Somebody's little brother is chanting the name already.",
+    "{B} digs in. The pitcher does not look impressed. The pitcher should be.",
+  ],
+  walkupClutch: [
+    "{B} steps in with the game on the line. Juice boxes are DOWN.",
+    "Big spot for {B} here. The whole block is watching from the fence!",
+    "Pressure? {B} eats pressure for after-school snack. Supposedly.",
+  ],
+  homerDeep: [
+    "{B} DEMOLISHED that one — {D} feet! Somebody's dad is getting a new windshield!",
+    "{D} feet of pure backyard legend from {B}! That ball has a passport now!",
+    "MOONSHOT! {B} sends it {D} feet! The squirrel didn't even chase that one!",
+  ],
+  wallBall: [
+    "CLANG! Off the fence! The neighbors definitely heard that one!",
+    "That one dented the fence! Mr. Petrov is going to write a letter!",
+  ],
+  firstPitch: [
+    "And we're underway at the sandlot! Play ball!",
+  ],
+  twoOutRally: [
+    "Two down — {B} is the last hope this inning!",
+  ],
+  basesLoaded: [
+    "Bases are LOADED, everybody! Grand salami on the menu?",
+  ],
+  fullCount: [
+    "Full count! Somebody's about to be a hero or a headline.",
+  ],
 };
 
 BYB.say = function (key, ctx) {
   var line = BYB.pick(BYB.LINES[key] || ["..."]);
   return line.replace(/\{B\}/g, ctx.B || "the batter")
              .replace(/\{P\}/g, ctx.P || "the pitcher")
-             .replace(/\{F\}/g, ctx.F || "the fielder");
+             .replace(/\{F\}/g, ctx.F || "the fielder")
+             .replace(/\{D\}/g, ctx.D || "a lot of");
 };

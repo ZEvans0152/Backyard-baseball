@@ -61,9 +61,63 @@ BYB.KIDS = [
   { name: "Gus Petrov",     nick: "Gramps",        pow: 7, con: 8, spd: 2, arm: 6, pit: 8, fld: 6,
     skin: "#f1c27d", shirt: "#6c5ce7",
     blurb: "Plays like a 40-year veteran. Complains about his knees. He is eleven." },
+  { name: "Ximena Vega",    nick: "X-Ray",         pow: 5, con: 10, spd: 6, arm: 5, pit: 6, fld: 7,
+    skin: "#c68642", shirt: "#00b894",
+    blurb: "Sees the seams on every pitch. Umpires ask HER what the call was." },
+  { name: "Bubba Barnes",   nick: "Boomer",        pow: 9, con: 5, spd: 3, arm: 7, pit: 4, fld: 4,
+    skin: "#ffe0bd", shirt: "#d63031",
+    blurb: "His practice swings have knocked kids off their bikes. Allegedly." },
+  { name: "Izzy Delgado",   nick: "Dizzy",         pow: 4, con: 6, spd: 6, arm: 6, pit: 10, fld: 5,
+    skin: "#c68642", shirt: "#e17055",
+    blurb: "Nobody knows where her pitches are going. Including her. ESPECIALLY her." },
+  { name: "Sam Okonkwo",    nick: "Stretch",       pow: 6, con: 6, spd: 4, arm: 6, pit: 4, fld: 9,
+    skin: "#6b4423", shirt: "#0984e3",
+    blurb: "Can catch a throw from either zip code without moving his feet." },
+  { name: "Lily Chen",      nick: "Laser",         pow: 5, con: 7, spd: 6, arm: 10, pit: 7, fld: 7,
+    skin: "#ffdbac", shirt: "#6c5ce7",
+    blurb: "Once threw out a runner, a pigeon, and a frisbee. One throw." },
+  { name: "Rocco Marchetti",nick: "Pockets",       pow: 6, con: 7, spd: 5, arm: 5, pit: 5, fld: 6,
+    skin: "#e0ac69", shirt: "#fdcb6e",
+    blurb: "Keeps sunflower seeds, two baseballs, and a sandwich in there. Somewhere." },
+  { name: "Priya Anand",    nick: "Blur",          pow: 3, con: 7, spd: 10, arm: 4, pit: 5, fld: 7,
+    skin: "#c68642", shirt: "#e84393",
+    blurb: "The camera can't find her. Neither can the tag. Fastest kid alive, maybe." },
+  { name: "Duke Kowalczyk", nick: "Tank",          pow: 10, con: 5, spd: 1, arm: 8, pit: 3, fld: 3,
+    skin: "#ffe0bd", shirt: "#636e72",
+    blurb: "Runs like a mailbox. Hits like a wrecking ball with a juice box." },
+  { name: "Josie Freeman",  nick: "Wheels",        pow: 4, con: 8, spd: 9, arm: 5, pit: 6, fld: 8,
+    skin: "#8d5524", shirt: "#00cec9",
+    blurb: "Turned a pop fly into an inside-the-park homer. The fly was caught. Long story." },
+  { name: "Theo Lindqvist", nick: "Brains",        pow: 5, con: 8, spd: 4, arm: 6, pit: 8, fld: 7,
+    skin: "#ffe0bd", shirt: "#a29bfe",
+    blurb: "Calculates launch angles during recess. Brings graph paper to the plate." },
+  { name: "Coco Rivera",    nick: "Confetti",      pow: 6, con: 8, spd: 7, arm: 5, pit: 5, fld: 6,
+    skin: "#c68642", shirt: "#ff7675",
+    blurb: "Celebrates everything. Singles, walks, good weather. The dugout loves her." },
+  { name: "Mikey Martinez", nick: "Smalls",        pow: 3, con: 6, spd: 5, arm: 3, pit: 4, fld: 5,
+    skin: "#e0ac69", shirt: "#55efc4",
+    blurb: "Shortest kid in the league, biggest heart on the block. You kind of have to pick him." },
 ];
 
 BYB.TEAM_NAMES = ["Sluggers", "Crushers"];
+BYB.RIVAL_NAMES = ["Crushers", "Rocket Pops"];
+
+/* Global settings (menu-driven). Rookie mode widens timing/aim windows for the
+ * human and makes the CPU a little sloppier. */
+BYB.settings = { difficulty: "rookie" };
+BYB.diff = function () {
+  return BYB.settings.difficulty === "rookie"
+    ? { win: 1.3, reach: 1.25, cpuMiss: 1.25, cpuSd: 1.12 }
+    : { win: 1.0, reach: 1.0, cpuMiss: 1.0, cpuSd: 1.0 };
+};
+
+/* Deterministic hair color per kid (shows under the cap). */
+BYB.hairFor = function (kid) {
+  var colors = ["#2d2118", "#4a2f1b", "#6b4423", "#997950", "#c99755", "#8a2f1b", "#1a1a1a"];
+  var h = 0;
+  for (var i = 0; i < kid.name.length; i++) h = (h * 31 + kid.name.charCodeAt(i)) >>> 0;
+  return colors[h % colors.length];
+};
 
 /* Field geometry (Little-League-ish backyard, feet).
  * Coordinates: home plate at (0,0), +y toward center field, +x toward right field. */

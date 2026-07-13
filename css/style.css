@@ -137,6 +137,31 @@ kbd {
 .team-col h3 { color: #ffd23f; border-bottom: 2px solid #7ec850; margin-bottom: 4px; }
 .team-col ul { list-style: none; font-size: 13px; line-height: 1.5; }
 
+.big-row { gap: 16px; margin-top: 6px; }
+.big-row .big-btn { font-size: 22px; padding: 12px 26px; margin: 4px 0; }
+
+.small-btn {
+  background: none; border: 1px solid #7ec850; color: #d8f3c8;
+  border-radius: 8px; padding: 5px 14px; font-size: 13px; cursor: pointer; margin-top: 8px;
+}
+.small-btn:hover { background: rgba(255,255,255,.1); }
+
+/* ---- Season hub ---- */
+#season h2 { color: #ffd23f; text-shadow: 2px 2px 0 rgba(0,0,0,.4); font-size: 34px; }
+#season-cols { display: flex; gap: 24px; margin: 14px 0 6px; width: 100%; justify-content: center; }
+.season-box {
+  background: rgba(0,0,0,.28); border-radius: 12px; padding: 12px 18px;
+  min-width: 330px; max-width: 440px; font-size: 13px;
+}
+.season-box h3 { color: #ffd23f; margin: 6px 0 4px; border-bottom: 2px solid #7ec850; }
+.season-box table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.season-box th { text-align: left; color: #9fe870; font-size: 11px; padding: 2px 6px 2px 0; }
+.season-box td { padding: 2px 6px 2px 0; border-top: 1px solid rgba(255,255,255,.08); }
+.season-box .sched-line { padding: 2px 0; }
+.season-box .win { color: #9fe870; font-weight: bold; }
+.season-box .loss { color: #ff8a80; font-weight: bold; }
+.season-box .champ-tag { color: #ffd23f; font-weight: bold; }
+
 /* ---- Game over ---- */
 #go-title { font-size: 54px; color: #ffd23f; text-shadow: 4px 4px 0 rgba(0,0,0,.4); margin-top: 30px; }
 #go-score { font-size: 30px; margin: 18px 0; }

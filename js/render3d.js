@@ -61,6 +61,8 @@ BYB.Render3D = (function () {
 
     buildZone();
     buildReticle();
+    buildSwingRing();
+    buildBatFlip();
     buildSquirrel();
     return true;
   }
@@ -271,6 +273,84 @@ BYB.Render3D = (function () {
     scene.add(reticle);
   }
 
+  var swingRing, batFlip;
+  function buildSwingRing() {
+    swingRing = new THREE.Group();
+    swingRing.ringMat = new THREE.MeshBasicMaterial({ color: 0xffd23f, depthTest: false, transparent: true, opacity: 0.95 });
+    var ring = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.05, 8, 26), swingRing.ringMat);
+    ring.renderOrder = 12;
+    swingRing.add(ring);
+    var inner = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.03, 6, 12), swingRing.ringMat);
+    inner.renderOrder = 12;
+    swingRing.add(inner);
+    swingRing.visible = false;
+    scene.add(swingRing);
+  }
+
+  function buildBatFlip() {
+    batFlip = new THREE.Group();
+    var b = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.23, 3.3, 8), mat(0xc8945a, 0.7));
+    b.geometry.translate(0, 1.65, 0);
+    batFlip.add(b);
+    batFlip.visible = false;
+    scene.add(batFlip);
+  }
+
+  // celebratory fireworks: pooled particles, spawned per "fireworks" fx
+  var fwPool = [], fwActive = [];
+  var FW_COLORS = [0xffd23f, 0xff5722, 0x4fc3f7, 0x9fe870, 0xe84393];
+  function fwGet() {
+    var p = fwPool.pop();
+    if (!p) {
+      p = new THREE.Mesh(new THREE.SphereGeometry(0.55, 6, 6),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true }));
+      scene.add(p);
+    }
+    p.visible = true;
+    return p;
+  }
+  function spawnBurst() {
+    var cx = BYB.rand(-70, 70), cy = BYB.rand(38, 65), cz = BYB.rand(-150, -80);
+    var color = BYB.pick(FW_COLORS);
+    for (var i = 0; i < 14; i++) {
+      var m = fwGet();
+      m.material.color.setHex(color);
+      m.material.opacity = 1;
+      m.position.set(cx, cy, cz);
+      var th = Math.random() * Math.PI * 2, ph = Math.random() * Math.PI;
+      var sp = BYB.rand(9, 22);
+      fwActive.push({
+        mesh: m, life: 1.15,
+        vx: Math.sin(ph) * Math.cos(th) * sp,
+        vy: Math.cos(ph) * sp * 0.8 + 4,
+        vz: Math.sin(ph) * Math.sin(th) * sp,
+      });
+    }
+    BYB.SFX.pop();
+  }
+  function updateFireworks(g, dt) {
+    g.fx.forEach(function (f) {
+      if (f.type !== "fireworks") return;
+      if (f._bursts === undefined) f._bursts = 0;
+      while (f._bursts < 4 && f.t > f._bursts * 0.45) { spawnBurst(); f._bursts++; }
+    });
+    for (var i = fwActive.length - 1; i >= 0; i--) {
+      var p = fwActive[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        p.mesh.visible = false;
+        fwPool.push(p.mesh);
+        fwActive.splice(i, 1);
+        continue;
+      }
+      p.vy -= 22 * dt;
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.y += p.vy * dt;
+      p.mesh.position.z += p.vz * dt;
+      p.mesh.material.opacity = Math.max(0, p.life / 1.15);
+    }
+  }
+
   function buildSquirrel() {
     squirrelMesh = new THREE.Group();
     var body = new THREE.Mesh(new THREE.SphereGeometry(0.9, 10, 8), mat(0x8a5a2b, 1));
@@ -288,67 +368,107 @@ BYB.Render3D = (function () {
     scene.add(squirrelMesh);
   }
 
-  // ---------------- cartoon kids (big heads, tiny bodies) ----------------
+  // ---------------- cartoon kids v2: big heads, real limbs, gloves & shoes ----------------
   function buildKid(kid) {
     var gp = new THREE.Group();
-    var shirt = new THREE.Color(kid.shirt), skin = new THREE.Color(kid.skin);
+    var shirtC = new THREE.Color(kid.shirt), skinC = new THREE.Color(kid.skin);
+    var darkC = shirtC.clone().multiplyScalar(0.68);
+    var hairC = new THREE.Color(BYB.hairFor(kid));
 
-    var body = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.9, 1.1), mat(shirt, 0.9));
-    body.position.y = 2.15;
-    body.castShadow = true;
-    gp.add(body);
-
+    // legs: pants + sock stripe + cleats, pivoting at the hip
     var legs = [];
     [-0.45, 0.45].forEach(function (lx) {
-      var leg = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.3, 0.55), mat(0x3b3b6d, 0.9));
-      leg.geometry.translate(0, -0.65, 0);      // pivot at the hip
-      leg.position.set(lx, 1.3, 0);
-      leg.castShadow = true;
-      gp.add(leg);
-      legs.push(leg);
+      var leg = new THREE.Group();
+      var pant = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.25, 0.85, 8), mat(0x3b3b6d, 0.9));
+      pant.position.y = -0.42; leg.add(pant);
+      var sock = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.21, 0.38, 8), mat(0xf0f0f0, 0.9));
+      sock.position.y = -0.98; leg.add(sock);
+      var shoe = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.74), mat(0x2b2b2b, 0.75));
+      shoe.position.set(0, -1.24, -0.14); leg.add(shoe);
+      leg.position.set(lx, 1.35, 0);
+      leg.traverse(function (m) { if (m.isMesh) m.castShadow = true; });
+      gp.add(leg); legs.push(leg);
     });
 
-    var arms = [];
-    [-1.05, 1.05].forEach(function (ax) {
-      var arm = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.4, 8), mat(skin, 0.9));
-      arm.geometry.translate(0, -0.7, 0);       // pivot at the shoulder
-      arm.position.set(ax, 3.0, 0);
-      arm.castShadow = true;
-      gp.add(arm);
-      arms.push(arm);
+    // torso: rounded jersey + belt
+    var body = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.95, 1.8, 12), mat(shirtC, 0.85));
+    body.position.y = 2.3; body.castShadow = true; gp.add(body);
+    var belt = new THREE.Mesh(new THREE.CylinderGeometry(0.96, 0.96, 0.16, 12), mat(0x33261a, 0.8));
+    belt.position.y = 1.42; gp.add(belt);
+
+    // arms: short sleeve + forearm + hand (+ glove on the off hand), shoulder pivot
+    var arms = [], glove = null;
+    [-1, 1].forEach(function (side) {
+      var arm = new THREE.Group();
+      var sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.22, 0.5, 8), mat(darkC, 0.85));
+      sleeve.position.y = -0.25; arm.add(sleeve);
+      var fore = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.85, 8), mat(skinC, 0.85));
+      fore.position.y = -0.92; arm.add(fore);
+      var hand = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), mat(skinC, 0.85));
+      hand.position.y = -1.4; arm.add(hand);
+      if (side < 0) {
+        glove = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), mat(0x8a5a2b, 0.9));
+        glove.scale.set(1, 1.15, 0.6);
+        glove.position.y = -1.46;
+        arm.add(glove);
+      }
+      arm.position.set(side * 0.98, 3.05, 0);
+      arm.rotation.z = side * -0.14;
+      arm.traverse(function (m) { if (m.isMesh) m.castShadow = true; });
+      gp.add(arm); arms.push(arm);
     });
 
-    // the trademark big head
-    var head = new THREE.Mesh(new THREE.SphereGeometry(1.05, 16, 12), mat(skin, 0.8));
-    head.position.y = 4.2;
-    head.castShadow = true;
-    gp.add(head);
-    [-0.38, 0.38].forEach(function (ex) {
+    // neck + the trademark big head
+    var neck = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.32, 8), mat(skinC, 0.85));
+    neck.position.y = 3.32; gp.add(neck);
+    var head = new THREE.Mesh(new THREE.SphereGeometry(1.02, 18, 14), mat(skinC, 0.72));
+    head.position.y = 4.38; head.castShadow = true; gp.add(head);
+    [-0.36, 0.36].forEach(function (ex) {
       var eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6),
-        new THREE.MeshBasicMaterial({ color: 0x222222 }));
-      eye.position.set(ex, 4.35, -0.92);
+        new THREE.MeshBasicMaterial({ color: 0x1c1c1c }));
+      eye.position.set(ex, 4.52, -0.9);
       gp.add(eye);
     });
-    // cap
-    var capTop = new THREE.Mesh(new THREE.SphereGeometry(1.07, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-      mat(shirt.clone().multiplyScalar(0.75), 0.9));
-    capTop.position.y = 4.35;
+    // a little smile
+    var smile = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.05, 6, 12, Math.PI),
+      new THREE.MeshBasicMaterial({ color: 0x7a3b2e }));
+    smile.position.set(0, 4.18, -0.94);
+    smile.rotation.set(-0.25, 0, Math.PI);
+    gp.add(smile);
+    // hair peeking out under the cap
+    var hair = new THREE.Mesh(
+      new THREE.SphereGeometry(1.05, 14, 6, 0, Math.PI * 2, Math.PI * 0.34, Math.PI * 0.18),
+      mat(hairC, 0.95));
+    hair.position.y = 4.38;
+    gp.add(hair);
+    // cap + brim
+    var capTop = new THREE.Mesh(
+      new THREE.SphereGeometry(1.07, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.38),
+      mat(darkC, 0.9));
+    capTop.position.y = 4.42;
     gp.add(capTop);
-    var brim = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, 0.9), mat(shirt.clone().multiplyScalar(0.75), 0.9));
-    brim.position.set(0, 4.42, -1.25);
+    var button = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 6), mat(0xffffff, 0.8));
+    button.position.y = 5.5;
+    gp.add(button);
+    var brim = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.12, 0.85), mat(darkC, 0.9));
+    brim.position.set(0, 4.72, -1.28);
+    brim.rotation.x = 0.12;
     gp.add(brim);
 
-    // bat (shown only while batting)
+    // bat: barrel + knob (shown only while batting)
     var batGroup = new THREE.Group();
-    var batMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 3.4, 8), mat(0xc8945a, 0.7));
-    batMesh.geometry.translate(0, 1.7, 0);
+    var batMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.23, 3.3, 8), mat(0xc8945a, 0.7));
+    batMesh.geometry.translate(0, 1.65, 0);
     batMesh.rotation.z = -0.5;
     batGroup.add(batMesh);
-    batGroup.position.set(1.05, 3.1, 0.2);
+    var knob = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), mat(0xa87840, 0.7));
+    batGroup.add(knob);
+    batGroup.position.set(1.02, 3.05, 0.18);
     batGroup.visible = false;
     gp.add(batGroup);
 
-    gp.userData = { legs: legs, arms: arms, bat: batGroup, head: head, phase: Math.random() * 6 };
+    gp.userData = { legs: legs, arms: arms, bat: batGroup, head: head,
+                    glove: glove, smile: smile, phase: Math.random() * 6 };
     return gp;
   }
 
@@ -365,6 +485,21 @@ BYB.Render3D = (function () {
     var t = performance.now() / 1000 + u.phase;
     u.arms[0].rotation.set(0, 0, 0.15);
     u.arms[1].rotation.set(0, 0, -0.15);
+    if (u.glove) u.glove.visible = !!opts.glove;
+    gp.rotation.x = 0;
+
+    // struck out: head hangs, bat drags, slow trudge
+    if (opts.slump) {
+      gp.rotation.x = 0.18;
+      u.arms[0].rotation.x = 0.5;
+      u.arms[1].rotation.x = 0.5;
+      u.legs[0].rotation.x = 0; u.legs[1].rotation.x = 0;
+      u.bat.visible = true;
+      u.bat.rotation.y = -0.3;
+      gp.position.y = -0.1;
+      gp.rotation.y = opts.facing || Math.PI;
+      return;
+    }
     if (opts.running) {
       var s = Math.sin(t * 11);
       u.legs[0].rotation.x = s * 0.9;
@@ -485,6 +620,7 @@ BYB.Render3D = (function () {
       poseKid(gp, {
         running: moving,
         crouch: pos === "C",
+        glove: true,
         facing: faceToward(wp, v3(0, 0, 0)),
         windup: windup,
         followThru: followThru,
@@ -494,16 +630,31 @@ BYB.Render3D = (function () {
 
     // batter at the plate (batting view only — during live plays they're a runner)
     if (isBat) {
-      var bkid = g.batter();
+      var slumping = g.slumpT > 0 && g.slumpKid;
+      var bkid = g.walkup ? g.walkup.kid : (slumping ? g.slumpKid : g.batter());
       var bgp = getKid(bkid);
       bgp.visible = true;
-      bgp.position.x = -2.9; bgp.position.z = 0.4;
-      poseKid(bgp, {
-        bat: true,
-        facing: -Math.PI / 2,      // righty: faces across the plate
-        swingT: g.swing ? g.swing.t : undefined,
-        stride: (g.state === "pitch" && g.pitch) ? g.pitch.t / g.pitch.T * 1.2 : 0,
-      });
+      if (g.state === "walkup" && g.walkup) {
+        // the walk-up: kid strolls in from the on-deck circle
+        var pr = Math.min(1, g.walkup.t / (g.walkup.dur * 0.75));
+        var ease = pr * (2 - pr);
+        bgp.position.x = -10 + (-2.9 + 10) * ease;
+        bgp.position.z = 5 + (0.4 - 5) * ease;
+        poseKid(bgp, {
+          running: pr < 0.97,
+          bat: pr >= 0.97,
+          facing: pr < 0.97 ? faceToward(bgp.position, v3(-2.9, 0, 0.4)) : -Math.PI / 2,
+        });
+      } else {
+        bgp.position.x = -2.9; bgp.position.z = 0.4;
+        poseKid(bgp, {
+          bat: !slumping,
+          slump: !!slumping,
+          facing: slumping ? Math.PI * 0.8 : -Math.PI / 2,
+          swingT: g.swing ? g.swing.t : undefined,
+          stride: (g.state === "pitch" && g.pitch) ? g.pitch.t / g.pitch.T * 1.2 : 0,
+        });
+      }
     }
 
     // runners
@@ -589,10 +740,41 @@ BYB.Render3D = (function () {
     // aim reticle
     if (reticle.visible) reticle.position.set(g.aim.x, g.aim.z, 0.1);
 
+    // batter's swing cursor: yellow normally, orange for power, blue for bunt, red for mega
+    var showRing = isBat && g.playerBatting() && !g.walkup && g.slumpT <= 0 &&
+                   (g.state === "windup" || g.state === "pitch");
+    swingRing.visible = showRing;
+    if (showRing) {
+      swingRing.position.set(g.batCursor.x, g.batCursor.z, 0.08);
+      swingRing.ringMat.color.setHex(
+        g.batSpecialActive === "mega" ? 0xff3322 :
+        g.buntStance ? 0x4fc3f7 :
+        g.powerHeld ? 0xff9800 : 0xffd23f);
+    }
+
+    // bat flip on a homer, right off the swing
+    batFlip.visible = false;
+    if (play && play.type === "homer" && t < 1.3) {
+      batFlip.visible = true;
+      batFlip.position.set(-2 + t * 3, 2.5 + t * 7 - t * t * 4.5, 0.5 - t * 2);
+      batFlip.rotation.set(t * 9, t * 2, t * 7);
+    }
+
+    updateFireworks(g, dt || 0.016);
+
     // camera
     if (isBat) {
-      lerpCam(v3(0.4, 6.4, 15.5), v3(0, 2.4, -F.mound), camState.mode !== "bat");
-      camState.mode = "bat";
+      if (g.state === "walkup" && g.walkup) {
+        // camera waits near the plate, facing the incoming batter
+        var bk = getKid(g.walkup.kid);
+        lerpCam(v3(bk.position.x + 9.5, 5.2, bk.position.z - 7),
+                v3(bk.position.x, 3.6, bk.position.z),
+                camState.mode !== "walkup");
+        camState.mode = "walkup";
+      } else {
+        lerpCam(v3(0.4, 6.4, 15.5), v3(0, 2.4, -F.mound), camState.mode !== "bat");
+        camState.mode = "bat";
+      }
     } else {
       var look = v3(0, 0, -70);
       var pos = v3(0, 92, 78);

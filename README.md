@@ -23,28 +23,36 @@ python3 -m http.server 8000
 
 ## How to play
 
-1. **Pick your innings** (3 / 6 / 9) and hit **PLAY BALL!**
-2. **Schoolyard draft** — you and the rival captain alternate picks from 18
-   original neighborhood kids, each with six stats (Power, Contact, Speed,
-   Arm, Pitching, Fielding) and their own personality. Positions and the
-   batting order are set automatically from your picks.
-3. **Batting** (you're the away team, so you hit first):
-   - Watch the pitch come in and press <kbd>SPACE</kbd> (or click) to swing.
-   - **Timing is everything**: swing early and you'll pull the ball, late and
-     it goes the other way. Perfect timing = loud contact.
-   - Hold <kbd>SHIFT</kbd> before swinging for a **power swing** — more pop,
-     much smaller timing window.
-4. **Pitching**:
+1. **Pick your innings** (3 / 6 / 9), difficulty (**Rookie** is forgiving,
+   **All-Star** is honest), then choose **QUICK GAME** or **SEASON MODE**.
+2. **Schoolyard draft** — pick 9 from **30 original neighborhood kids**, each
+   with six stats (Power, Contact, Speed, Arm, Pitching, Fielding) and their
+   own personality. Positions and the batting order are set automatically.
+3. **Season mode** — a 6-game schedule against two rival squads (the Crushers
+   and the Rocket Pops) plus a **championship game** against the tougher one.
+   Standings, schedule, and full batting stats (AB/H/HR/RBI/R/SB/AVG) are
+   tracked for every kid and saved in your browser between visits. Each
+   batter gets a walk-up call with their own theme jingle and live stat line.
+4. **Batting** (you're the away team, so you hit first):
+   - **Aim your swing with the mouse** — the ring in the zone is where your
+     bat is going. Swing under the ball to lift it, over it to chop grounders.
+   - Press <kbd>SPACE</kbd> (or click) to swing. **Timing and location both
+     matter**: early pulls the ball, late goes the other way; catch it on the
+     ring's center for loud contact.
+   - Hold <kbd>SHIFT</kbd> for a **power swing** — more pop, smaller windows.
+   - Press <kbd>B</kbd> to square up a **bunt** — huge contact window, soft
+     tap in front of the plate.
+5. **Pitching**:
    - Aim anywhere (in or out of the zone) with the mouse.
    - Choose your pitch with <kbd>1</kbd> Fastball, <kbd>2</kbd> Curveball,
      <kbd>3</kbd> Screwball, <kbd>4</kbd> Changeup, then click to throw —
      your pitcher goes into a full leg-kick delivery and releases.
    - Your pitcher **tires out** over the game — the arm-strength bar shows it.
      Tired pitchers lose velocity and location.
-5. **Base stealing** — with a runner on and the pitcher in his windup, press
+6. **Base stealing** — with a runner on and the pitcher in his windup, press
    <kbd>S</kbd> to send the lead runner. Success depends on the runner's speed
    against the catcher's arm. The other team's speedsters will try it on you too.
-6. **Mojo meter** — big plays (hits, runs, strikeouts, double plays, caught
+7. **Mojo meter** — big plays (hits, runs, strikeouts, double plays, caught
    stealings) fill it. When it's full, press <kbd>E</kbd>:
    - **On the mound** it opens the special-pitch menu:
      <kbd>1</kbd> **Fireball** (blazing heat with a flame trail),
@@ -58,8 +66,12 @@ python3 -m http.server 8000
 
 ## The fun and funny bits
 
-- **Big-headed 3D kids** with caps, swing animations, leg-pumping sprints,
-  pitcher windups, and home-run celebration hops.
+- **Big-headed 3D kids** with faces (eyes, smiles, hair under the cap), necks,
+  hands, fielding gloves, cleats and sock stripes — plus swing animations,
+  leg-pumping sprints, full pitching deliveries, and home-run celebration hops.
+- **Cutscene moments**: a tracking-camera walk-up for every batter with a
+  "NOW BATTING" card and personal jingle, a head-hanging trudge after a
+  strikeout, and bat flips + fireworks + confetti + a chase cam on homers.
 - **A talking announcer** (browser speech synthesis — toggle it on the menu)
   who calls every play with lines like *"{B} played that like it was a live
   raccoon. Everybody's safe!"* at a slightly different pitch every time.
