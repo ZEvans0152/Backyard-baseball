@@ -100,6 +100,44 @@ BYB.Render3D = (function () {
     return new THREE.MeshStandardMaterial({ color: color, roughness: rough === undefined ? 0.9 : rough });
   }
 
+  function kidNumber(kid) {
+    var n = 0;
+    for (var i = 0; i < kid.name.length; i++) n = (n * 17 + kid.name.charCodeAt(i)) % 99;
+    return String(n + 1);
+  }
+
+  function makeJerseyPatch(kid) {
+    var c = document.createElement("canvas");
+    c.width = 128; c.height = 128;
+    var ctx = c.getContext("2d");
+    ctx.fillStyle = kid.shirt; ctx.fillRect(0, 0, 128, 128);
+    ctx.strokeStyle = "rgba(255,255,255,.65)"; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(64, 0); ctx.lineTo(64, 126); ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,.92)";
+    ctx.font = "bold 58px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(kidNumber(kid), 64, 68);
+    var tex = new THREE.CanvasTexture(c);
+    return new THREE.MeshBasicMaterial({ map: tex, transparent: true });
+  }
+
+  function makeScoreboardMaterial() {
+    var c = document.createElement("canvas");
+    c.width = 512; c.height = 256;
+    var ctx = c.getContext("2d");
+    ctx.fillStyle = "#173b2a"; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.strokeStyle = "#e7d99a"; ctx.lineWidth = 10; ctx.strokeRect(10, 10, c.width - 20, c.height - 20);
+    ctx.fillStyle = "#ffd23f"; ctx.font = "bold 42px Arial"; ctx.textAlign = "center";
+    ctx.fillText("SANDLOT FIELD", c.width / 2, 58);
+    ctx.fillStyle = "#f2f0d8"; ctx.font = "bold 24px Arial";
+    ctx.fillText("INNING", 92, 108); ctx.fillText("R", 216, 108); ctx.fillText("H", 292, 108); ctx.fillText("E", 368, 108);
+    ctx.fillStyle = "#101f18";
+    for (var row = 0; row < 2; row++) for (var col = 0; col < 4; col++) ctx.fillRect(48 + col * 76, 126 + row * 42, 48, 28);
+    ctx.fillStyle = "#f2f0d8"; ctx.font = "bold 20px Arial";
+    ctx.fillText("GUEST", 406, 148); ctx.fillText("HOME", 406, 190);
+    var tex = new THREE.CanvasTexture(c);
+    return new THREE.MeshBasicMaterial({ map: tex });
+  }
+
   function buildField() {
     // lawn with mowing stripes via a generated texture
     var c = document.createElement("canvas");
@@ -147,6 +185,35 @@ BYB.Render3D = (function () {
     ig.position.y = 0.08;
     ig.receiveShadow = true;
     scene.add(ig);
+
+    // warning track adds a more ballpark-like boundary inside the fence
+    var trackShape = new THREE.Shape();
+    for (var ta = -45; ta <= 45; ta += 3) {
+      var tr = ta * Math.PI / 180;
+      var td = BYB.PHYS.fenceAt(Math.sin(tr), Math.cos(tr)) - 8;
+      var tx = Math.sin(tr) * td, ty = Math.cos(tr) * td;
+      if (ta === -45) trackShape.moveTo(tx, ty); else trackShape.lineTo(tx, ty);
+    }
+    for (var ia = 45; ia >= -45; ia -= 3) {
+      var ir = ia * Math.PI / 180;
+      var idd = BYB.PHYS.fenceAt(Math.sin(ir), Math.cos(ir)) - 24;
+      trackShape.lineTo(Math.sin(ir) * idd, Math.cos(ir) * idd);
+    }
+    trackShape.closePath();
+    var warningTrack = new THREE.Mesh(new THREE.ShapeGeometry(trackShape), mat(0xb77743, 1));
+    warningTrack.rotation.x = -Math.PI / 2;
+    warningTrack.position.y = 0.07;
+    warningTrack.receiveShadow = true;
+    scene.add(warningTrack);
+
+    // batter's boxes
+    [[-3.2, -1.1], [3.2, -1.1]].forEach(function (bb) {
+      var box = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(2.6, 0.05, 5.8)),
+        new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 }));
+      box.position.copy(toWorld(bb[0], bb[1], 0.11));
+      scene.add(box);
+    });
 
     // mound + rubber
     var mound = new THREE.Mesh(new THREE.SphereGeometry(9, 20, 10), mat(0xb5824e, 1));
@@ -206,6 +273,14 @@ BYB.Render3D = (function () {
       }
     }
 
+    buildDugout(-82, 18, 1);
+    buildDugout(82, 18, -1);
+    buildBleachers(-118, -18, -0.28);
+    buildBleachers(118, -18, 0.28);
+    buildScoreboard(0, -214);
+    buildFoulPole(-1);
+    buildFoulPole(1);
+
     // neighborhood beyond the fence: houses, trees, a doghouse
     house(-150, -260, 0xd98e73); house(-60, -300, 0x8ea9c9);
     house(60, -300, 0xc9b78e); house(150, -260, 0x9cc98e);
@@ -218,6 +293,75 @@ BYB.Render3D = (function () {
     dhRoof.position.set(-190, 8, -60);
     dhRoof.rotation.y = Math.PI / 4;
     scene.add(dhRoof);
+  }
+
+  function buildDugout(x, z, side) {
+    var base = new THREE.Mesh(new THREE.BoxGeometry(46, 6, 14), mat(0x5f7f43, 0.85));
+    base.position.set(x, 3, z);
+    base.rotation.y = side * 0.12;
+    base.castShadow = true;
+    scene.add(base);
+    var roof = new THREE.Mesh(new THREE.BoxGeometry(50, 1.2, 16), mat(0x3f5f35, 0.8));
+    roof.position.set(x, 7, z); roof.rotation.y = side * 0.12; roof.castShadow = true; scene.add(roof);
+    for (var i = -1; i <= 1; i++) {
+      var rail = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 14, 8), mat(0xd8d8d8, 0.55));
+      rail.position.set(x + i * 14, 4.2, z - side * 7);
+      rail.rotation.x = Math.PI / 2;
+      rail.castShadow = true;
+      scene.add(rail);
+    }
+  }
+
+  function buildBleachers(x, z, yaw) {
+    var metal = mat(0xb7c4c7, 0.45);
+    for (var r = 0; r < 4; r++) {
+      var bench = new THREE.Mesh(new THREE.BoxGeometry(58, 0.6, 2.4), metal);
+      bench.position.set(x, 1.2 + r * 2.2, z - r * 3.2);
+      bench.rotation.y = yaw;
+      bench.castShadow = true;
+      scene.add(bench);
+    }
+    var crowdColors = [0xe74c3c, 0x2980b9, 0xf39c12, 0x8e44ad, 0x16a085, 0xffffff];
+    for (var c = 0; c < 12; c++) {
+      var fan = new THREE.Group();
+      var shirt = new THREE.Mesh(new THREE.SphereGeometry(1.1, 8, 6), mat(crowdColors[c % crowdColors.length], 0.85));
+      shirt.scale.set(0.9, 1.1, 0.55); shirt.position.y = 1.2; fan.add(shirt);
+      var head = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), mat(0xf1c27d, 0.82));
+      head.position.y = 2.65; fan.add(head);
+      fan.position.set(x - 24 + c * 4.4, 2.0 + (c % 3) * 1.9, z - 2.5 - (c % 3) * 3.1);
+      fan.rotation.y = yaw;
+      fan.traverse(function (m) { if (m.isMesh) m.castShadow = true; });
+      scene.add(fan);
+    }
+    for (var f = -1; f <= 1; f += 2) {
+      var rail = new THREE.Mesh(new THREE.BoxGeometry(2, 9, 1), metal);
+      rail.position.set(x + f * 31, 4.5, z - 5);
+      scene.add(rail);
+    }
+  }
+
+  function buildScoreboard(x, z) {
+    var posts = mat(0x4b3a2b, 0.8);
+    [-14, 14].forEach(function (px) {
+      var post = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 24, 8), posts);
+      post.position.set(x + px, 12, z); post.castShadow = true; scene.add(post);
+    });
+    var board = new THREE.Mesh(new THREE.PlaneGeometry(48, 24), makeScoreboardMaterial());
+    board.position.set(x, 25, z + 1.2);
+    board.castShadow = true;
+    scene.add(board);
+  }
+
+  function buildFoulPole(side) {
+    var d = BYB.PHYS.fenceAt(side * Math.sin(Math.PI / 4), Math.cos(Math.PI / 4));
+    var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 42, 10), mat(0xffd23f, 0.45));
+    pole.position.copy(toWorld(side * Math.sin(Math.PI / 4) * d, Math.cos(Math.PI / 4) * d, 21));
+    pole.castShadow = true;
+    scene.add(pole);
+    var screen = new THREE.Mesh(new THREE.BoxGeometry(1.1, 18, 10), mat(0xffd23f, 0.55));
+    screen.position.copy(toWorld(side * Math.sin(Math.PI / 4) * d - side * 2, Math.cos(Math.PI / 4) * d + 2, 28));
+    screen.rotation.y = side * Math.PI / 4;
+    scene.add(screen);
   }
 
   function house(x, z, color) {
@@ -419,10 +563,15 @@ BYB.Render3D = (function () {
       gp.add(leg); legs.push(leg);
     });
 
-    // torso: rounded jersey + belt
-    var body = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.95, 1.8, 12), mat(shirtC, 0.85));
-    body.position.y = 2.3; body.castShadow = true; gp.add(body);
-    var belt = new THREE.Mesh(new THREE.CylinderGeometry(0.96, 0.96, 0.16, 12), mat(0x33261a, 0.8));
+    // torso: rounded jersey with a real number panel, belt and undershirt collar
+    var body = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.86, 1.9, 16), mat(shirtC, 0.85));
+    body.position.y = 2.32; body.castShadow = true; gp.add(body);
+    var jersey = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.05), makeJerseyPatch(kid));
+    jersey.position.set(0, 2.38, -0.76);
+    gp.add(jersey);
+    var collar = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.045, 8, 18), mat(0xf4f4f4, 0.8));
+    collar.position.set(0, 3.27, -0.04); collar.rotation.x = Math.PI / 2; gp.add(collar);
+    var belt = new THREE.Mesh(new THREE.CylinderGeometry(0.89, 0.89, 0.16, 16), mat(0x33261a, 0.8));
     belt.position.y = 1.42; gp.add(belt);
 
     // arms: short sleeve + forearm + hand (+ glove on the off hand), shoulder pivot
@@ -431,6 +580,8 @@ BYB.Render3D = (function () {
       var arm = new THREE.Group();
       var sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.22, 0.5, 8), mat(darkC, 0.85));
       sleeve.position.y = -0.25; arm.add(sleeve);
+      var cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.255, 0.225, 0.08, 8), mat(0xf4f4f4, 0.8));
+      cuff.position.y = -0.52; arm.add(cuff);
       var fore = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.85, 8), mat(skinC, 0.85));
       fore.position.y = -0.92; arm.add(fore);
       var hand = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), mat(skinC, 0.85));
@@ -447,41 +598,48 @@ BYB.Render3D = (function () {
       gp.add(arm); arms.push(arm);
     });
 
-    // neck + the trademark big head
-    var neck = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.32, 8), mat(skinC, 0.85));
+    // neck + a more natural youth-player head shape
+    var neck = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.32, 8), mat(skinC, 0.85));
     neck.position.y = 3.32; gp.add(neck);
-    var head = new THREE.Mesh(new THREE.SphereGeometry(1.02, 18, 14), mat(skinC, 0.72));
-    head.position.y = 4.38; head.castShadow = true; gp.add(head);
+    var head = new THREE.Mesh(new THREE.SphereGeometry(0.86, 18, 14), mat(skinC, 0.72));
+    head.scale.set(0.88, 1.05, 0.82);
+    head.position.y = 4.3; head.castShadow = true; gp.add(head);
+    [-0.78, 0.78].forEach(function (ex) {
+      var ear = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), mat(skinC, 0.78));
+      ear.scale.set(0.55, 1, 0.32); ear.position.set(ex, 4.29, -0.1); gp.add(ear);
+    });
+    var nose = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), mat(skinC, 0.72));
+    nose.scale.set(0.75, 0.9, 1.35); nose.position.set(0, 4.31, -0.73); gp.add(nose);
     [-0.36, 0.36].forEach(function (ex) {
       var eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6),
         new THREE.MeshBasicMaterial({ color: 0x1c1c1c }));
-      eye.position.set(ex, 4.52, -0.9);
+      eye.position.set(ex * 0.82, 4.38, -0.74);
       gp.add(eye);
     });
     // a little smile
     var smile = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.05, 6, 12, Math.PI),
       new THREE.MeshBasicMaterial({ color: 0x7a3b2e }));
-    smile.position.set(0, 4.18, -0.94);
+    smile.position.set(0, 4.06, -0.70);
     smile.rotation.set(-0.25, 0, Math.PI);
     gp.add(smile);
     // hair peeking out under the cap
     var hair = new THREE.Mesh(
-      new THREE.SphereGeometry(1.05, 14, 6, 0, Math.PI * 2, Math.PI * 0.34, Math.PI * 0.18),
+      new THREE.SphereGeometry(0.9, 14, 6, 0, Math.PI * 2, Math.PI * 0.34, Math.PI * 0.18),
       mat(hairC, 0.95));
-    hair.position.y = 4.38;
+    hair.position.y = 4.28;
     gp.add(hair);
     // cap + brim
     var capTop = new THREE.Mesh(
-      new THREE.SphereGeometry(1.07, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.38),
+      new THREE.SphereGeometry(0.92, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.38),
       mat(darkC, 0.9));
-    capTop.position.y = 4.42;
+    capTop.position.y = 4.34;
     gp.add(capTop);
     var button = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 6), mat(0xffffff, 0.8));
-    button.position.y = 5.5;
+    button.position.y = 5.26;
     gp.add(button);
-    var brim = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.12, 0.85), mat(darkC, 0.9));
-    brim.position.set(0, 4.72, -1.28);
-    brim.rotation.x = 0.12;
+    var brim = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.1, 0.7), mat(darkC, 0.9));
+    brim.position.set(0, 4.68, -0.98);
+    brim.rotation.x = 0.3;   // tipped up so the eyes stay visible from the game cameras
     gp.add(brim);
 
     // bat: barrel + knob (shown only while batting)

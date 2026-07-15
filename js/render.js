@@ -30,27 +30,49 @@ BYB.Render = (function () {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(s, s);
-    // legs
+    // legs, socks, cleats
     ctx.fillStyle = "#3b3b6d";
     ctx.fillRect(-7, -18, 5, 18);
     ctx.fillRect(2, -18, 5, 18);
-    // body
+    ctx.fillStyle = "#f4f4f4";
+    ctx.fillRect(-7, -5, 5, 5); ctx.fillRect(2, -5, 5, 5);
+    ctx.fillStyle = "#222";
+    ctx.fillRect(-9, -1, 8, 3); ctx.fillRect(1, -1, 8, 3);
+    // jersey with center seam and number
     ctx.fillStyle = kid.shirt;
     ctx.fillRect(-9, -40, 18, 24);
-    // arms
+    ctx.strokeStyle = "rgba(255,255,255,.65)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, -40); ctx.lineTo(0, -16); ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,.92)";
+    ctx.font = "bold 10px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(kidNumber(kid), 0, -28);
+    ctx.fillStyle = shade(kid.shirt, -35);
+    ctx.fillRect(-12, -38, 5, 8); ctx.fillRect(7, -38, 5, 8);
+    ctx.fillStyle = "#33261a"; ctx.fillRect(-9, -18, 18, 3);
+    // arms and glove
     ctx.strokeStyle = kid.skin; ctx.lineWidth = 4; ctx.lineCap = "round";
     if (!opts.noArms) {
       ctx.beginPath(); ctx.moveTo(-9, -36); ctx.lineTo(-15, -24); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(9, -36); ctx.lineTo(15, -24); ctx.stroke();
+      ctx.fillStyle = "#8a5a2b"; ctx.beginPath(); ctx.ellipse(-16, -23, 4, 5, -.3, 0, Math.PI * 2); ctx.fill();
     }
-    // head
+    // head, ears, nose
     ctx.fillStyle = kid.skin;
-    ctx.beginPath(); ctx.arc(0, -49, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(-7, -49, 2.2, 0, Math.PI * 2); ctx.arc(7, -49, 2.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, -49, 8, 9.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = shade(kid.skin, -15); ctx.beginPath(); ctx.arc(0, -48, 1.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(-3, -51, 1.1, 0, Math.PI * 2); ctx.arc(3, -51, 1.1, 0, Math.PI * 2); ctx.fill();
     // cap
     ctx.fillStyle = shade(kid.shirt, -25);
-    ctx.beginPath(); ctx.arc(0, -51, 9, Math.PI, 0); ctx.fill();
-    ctx.fillRect(-9, -52, 18, 3);
+    ctx.beginPath(); ctx.ellipse(0, -53, 8.5, 5.5, 0, Math.PI, 0); ctx.fill();
+    ctx.fillRect(-9, -53, 18, 3);
     ctx.restore();
+  }
+
+  function kidNumber(kid) {
+    var n = 0;
+    for (var i = 0; i < kid.name.length; i++) n = (n * 17 + kid.name.charCodeAt(i)) % 99;
+    return String(n + 1);
   }
 
   function shade(hex, amt) {
@@ -109,12 +131,43 @@ BYB.Render = (function () {
     ctx.fillRect(0, HORIZON - 14, W, 16);
     ctx.fillStyle = "#8f6540";
     for (var i = 0; i < W; i += 26) ctx.fillRect(i, HORIZON - 16, 22, 20);
+    // small ballpark details: bleachers, dugouts, scoreboard, and warning track
+    ctx.fillStyle = "#b7c4c7";
+    for (var br = 0; br < 4; br++) {
+      ctx.fillRect(82, HORIZON - 38 - br * 9, 120, 5);
+      ctx.fillRect(760, HORIZON - 38 - br * 9, 120, 5);
+    }
+    [[98, HORIZON - 41], [124, HORIZON - 50], [166, HORIZON - 59],
+     [776, HORIZON - 41], [812, HORIZON - 50], [856, HORIZON - 59]].forEach(function (fan, idx) {
+      ctx.fillStyle = ["#e74c3c", "#2980b9", "#f39c12", "#8e44ad", "#16a085", "#fff"][idx];
+      ctx.beginPath(); ctx.arc(fan[0], fan[1], 6, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.fillStyle = "#173b2a"; ctx.fillRect(430, HORIZON - 100, 100, 54);
+    ctx.strokeStyle = "#e7d99a"; ctx.lineWidth = 2; ctx.strokeRect(434, HORIZON - 96, 92, 46);
+    ctx.fillStyle = "#ffd23f"; ctx.font = "bold 10px Arial"; ctx.textAlign = "center";
+    ctx.fillText("SANDLOT FIELD", 480, HORIZON - 84);
+    ctx.fillStyle = "#101f18"; for (var sb = 0; sb < 5; sb++) ctx.fillRect(444 + sb * 17, HORIZON - 72, 11, 14);
+    ctx.fillStyle = "#f2f0d8"; ctx.font = "bold 8px Arial"; ctx.fillText("R H E", 480, HORIZON - 55);
+    ctx.textAlign = "left";   // don't leak centered text into the HUD
+    ctx.fillStyle = "#3f5f35"; ctx.fillRect(230, HORIZON - 30, 120, 20); ctx.fillRect(610, HORIZON - 30, 120, 20);
+
     // grass
     var gr = ctx.createLinearGradient(0, HORIZON, 0, H);
     gr.addColorStop(0, "#79b95a");
     gr.addColorStop(1, "#8ed164");
     ctx.fillStyle = gr;
     ctx.fillRect(0, HORIZON + 4, W, H - HORIZON);
+    // warning track sits between the fence and playable grass
+    ctx.fillStyle = "#b77743";
+    ctx.beginPath();
+    ctx.moveTo(0, HORIZON + 4);
+    ctx.quadraticCurveTo(CX, HORIZON + 34, W, HORIZON + 4);
+    ctx.lineTo(W, HORIZON + 24);
+    ctx.quadraticCurveTo(CX, HORIZON + 54, 0, HORIZON + 24);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,.45)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, HORIZON + 24); ctx.quadraticCurveTo(CX, HORIZON + 54, W, HORIZON + 24); ctx.stroke();
     // mowing stripes converging toward mound
     ctx.strokeStyle = "rgba(255,255,255,.07)";
     ctx.lineWidth = 26;
