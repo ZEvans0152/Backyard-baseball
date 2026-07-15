@@ -10,6 +10,7 @@ BYB.Render3D = (function () {
   var F = BYB.FIELD, Z = BYB.ZONE;
   var renderer, scene, camera;
   var ball, ballGlow, zoneGroup, reticle, squirrelMesh;
+  var scoreboardCanvas, scoreboardCtx, scoreboardTexture;
   var kidCache = {};        // kid.name -> mesh group
   var labelList = [];       // {x, y, text} projected each frame for the HUD canvas
   var camState = { mode: "bat", pos: null, look: null };
@@ -100,10 +101,27 @@ BYB.Render3D = (function () {
     return new THREE.MeshStandardMaterial({ color: color, roughness: rough === undefined ? 0.9 : rough });
   }
 
+  function kidHash(kid) {
+    var h = 0;
+    for (var i = 0; i < kid.name.length; i++) h = (h * 33 + kid.name.charCodeAt(i)) >>> 0;
+    return h;
+  }
+
   function kidNumber(kid) {
     var n = 0;
     for (var i = 0; i < kid.name.length; i++) n = (n * 17 + kid.name.charCodeAt(i)) % 99;
     return String(n + 1);
+  }
+
+  function kidLook(kid) {
+    var h = kidHash(kid);
+    return {
+      headW: 0.76 + (h % 4) * 0.035,
+      headH: 1.02 + ((h >> 2) % 4) * 0.035,
+      nose: 1.1 + ((h >> 4) % 3) * 0.12,
+      eyeGap: 0.26 + ((h >> 6) % 3) * 0.025,
+      smile: ((h >> 8) % 3) - 1
+    };
   }
 
   function makeJerseyPatch(kid) {
@@ -120,22 +138,41 @@ BYB.Render3D = (function () {
     return new THREE.MeshBasicMaterial({ map: tex, transparent: true });
   }
 
-  function makeScoreboardMaterial() {
-    var c = document.createElement("canvas");
-    c.width = 512; c.height = 256;
-    var ctx = c.getContext("2d");
+  // The scoreboard is a live canvas texture: real score, inning, hits, and count.
+  function updateScoreboard(g) {
+    if (!scoreboardCtx) return;
+    var ctx = scoreboardCtx, c = scoreboardCanvas;
     ctx.fillStyle = "#173b2a"; ctx.fillRect(0, 0, c.width, c.height);
     ctx.strokeStyle = "#e7d99a"; ctx.lineWidth = 10; ctx.strokeRect(10, 10, c.width - 20, c.height - 20);
     ctx.fillStyle = "#ffd23f"; ctx.font = "bold 42px Arial"; ctx.textAlign = "center";
-    ctx.fillText("SANDLOT FIELD", c.width / 2, 58);
+    ctx.fillText("SANDLOT FIELD", c.width / 2, 52);
     ctx.fillStyle = "#f2f0d8"; ctx.font = "bold 24px Arial";
-    ctx.fillText("INNING", 92, 108); ctx.fillText("R", 216, 108); ctx.fillText("H", 292, 108); ctx.fillText("E", 368, 108);
-    ctx.fillStyle = "#101f18";
-    for (var row = 0; row < 2; row++) for (var col = 0; col < 4; col++) ctx.fillRect(48 + col * 76, 126 + row * 42, 48, 28);
-    ctx.fillStyle = "#f2f0d8"; ctx.font = "bold 20px Arial";
-    ctx.fillText("GUEST", 406, 148); ctx.fillText("HOME", 406, 190);
-    var tex = new THREE.CanvasTexture(c);
-    return new THREE.MeshBasicMaterial({ map: tex });
+    ctx.fillText("INN", 86, 104); ctx.fillText("R", 202, 104); ctx.fillText("H", 278, 104); ctx.fillText("E", 354, 104);
+    ctx.fillStyle = "#9fe870"; ctx.font = "bold 26px Arial";
+    ctx.fillText((g.half === "top" ? "TOP" : "BOT") + " " + g.inning, 86, 146);
+    for (var row = 0; row < 2; row++) {
+      var tm = g.teams[row];
+      var y = 140 + row * 44;
+      ctx.fillStyle = "#f2f0d8"; ctx.font = "bold 18px Arial"; ctx.textAlign = "right";
+      ctx.fillText((row === 0 ? "GUEST" : "HOME"), 462, y + 8);
+      ctx.textAlign = "center"; ctx.font = "bold 28px Arial"; ctx.fillStyle = "#101f18";
+      ctx.fillRect(174, y - 24, 54, 34); ctx.fillRect(250, y - 24, 54, 34); ctx.fillRect(326, y - 24, 54, 34);
+      ctx.fillStyle = "#f8f1c6";
+      ctx.fillText(String(g.score(row)), 201, y + 4);
+      ctx.fillText(String(tm.hits || 0), 277, y + 4);
+      ctx.fillText("0", 353, y + 4);
+    }
+    ctx.fillStyle = "#f2f0d8"; ctx.font = "bold 18px Arial"; ctx.textAlign = "left";
+    ctx.fillText("B " + g.balls + "  S " + g.strikes + "  O " + g.outs, 38, 220);
+    if (scoreboardTexture) scoreboardTexture.needsUpdate = true;
+  }
+
+  function makeScoreboardMaterial() {
+    scoreboardCanvas = document.createElement("canvas");
+    scoreboardCanvas.width = 512; scoreboardCanvas.height = 256;
+    scoreboardCtx = scoreboardCanvas.getContext("2d");
+    scoreboardTexture = new THREE.CanvasTexture(scoreboardCanvas);
+    return new THREE.MeshBasicMaterial({ map: scoreboardTexture });
   }
 
   function buildField() {
@@ -541,38 +578,39 @@ BYB.Render3D = (function () {
     scene.add(squirrelMesh);
   }
 
-  // ---------------- cartoon kids v2: big heads, real limbs, gloves & shoes ----------------
+  // ---------------- human-styled kids: individual faces, longer limbs, gloves & shoes ----------------
   function buildKid(kid) {
     var gp = new THREE.Group();
     var shirtC = new THREE.Color(kid.shirt), skinC = new THREE.Color(kid.skin);
     var darkC = shirtC.clone().multiplyScalar(0.68);
     var hairC = new THREE.Color(BYB.hairFor(kid));
+    var look = kidLook(kid);
 
     // legs: pants + sock stripe + cleats, pivoting at the hip
     var legs = [];
     [-0.45, 0.45].forEach(function (lx) {
       var leg = new THREE.Group();
-      var pant = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.25, 0.85, 8), mat(0x3b3b6d, 0.9));
-      pant.position.y = -0.42; leg.add(pant);
-      var sock = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.21, 0.38, 8), mat(0xf0f0f0, 0.9));
-      sock.position.y = -0.98; leg.add(sock);
+      var pant = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.23, 1.05, 10), mat(0x3b3b6d, 0.9));
+      pant.position.y = -0.52; leg.add(pant);
+      var sock = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.19, 0.42, 10), mat(0xf0f0f0, 0.9));
+      sock.position.y = -1.25; leg.add(sock);
       var shoe = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.74), mat(0x2b2b2b, 0.75));
-      shoe.position.set(0, -1.24, -0.14); leg.add(shoe);
-      leg.position.set(lx, 1.35, 0);
+      shoe.position.set(0, -1.52, -0.16); leg.add(shoe);
+      leg.position.set(lx, 1.48, 0);
       leg.traverse(function (m) { if (m.isMesh) m.castShadow = true; });
       gp.add(leg); legs.push(leg);
     });
 
     // torso: rounded jersey with a real number panel, belt and undershirt collar
-    var body = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.86, 1.9, 16), mat(shirtC, 0.85));
-    body.position.y = 2.32; body.castShadow = true; gp.add(body);
+    var body = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.78, 2.0, 18), mat(shirtC, 0.85));
+    body.position.y = 2.48; body.castShadow = true; gp.add(body);
     var jersey = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.05), makeJerseyPatch(kid));
-    jersey.position.set(0, 2.38, -0.76);
+    jersey.position.set(0, 2.52, -0.69);
     gp.add(jersey);
     var collar = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.045, 8, 18), mat(0xf4f4f4, 0.8));
-    collar.position.set(0, 3.27, -0.04); collar.rotation.x = Math.PI / 2; gp.add(collar);
+    collar.position.set(0, 3.47, -0.04); collar.rotation.x = Math.PI / 2; gp.add(collar);
     var belt = new THREE.Mesh(new THREE.CylinderGeometry(0.89, 0.89, 0.16, 16), mat(0x33261a, 0.8));
-    belt.position.y = 1.42; gp.add(belt);
+    belt.position.y = 1.5; gp.add(belt);
 
     // arms: short sleeve + forearm + hand (+ glove on the off hand), shoulder pivot
     var arms = [], glove = null;
@@ -583,63 +621,65 @@ BYB.Render3D = (function () {
       var cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.255, 0.225, 0.08, 8), mat(0xf4f4f4, 0.8));
       cuff.position.y = -0.52; arm.add(cuff);
       var fore = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.85, 8), mat(skinC, 0.85));
-      fore.position.y = -0.92; arm.add(fore);
+      fore.position.y = -0.98; arm.add(fore);
       var hand = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), mat(skinC, 0.85));
-      hand.position.y = -1.4; arm.add(hand);
+      hand.position.y = -1.52; arm.add(hand);
       if (side < 0) {
         glove = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), mat(0x8a5a2b, 0.9));
         glove.scale.set(1, 1.15, 0.6);
-        glove.position.y = -1.46;
+        glove.position.y = -1.58;
         arm.add(glove);
       }
-      arm.position.set(side * 0.98, 3.05, 0);
+      arm.position.set(side * 0.9, 3.25, 0);
       arm.rotation.z = side * -0.14;
       arm.traverse(function (m) { if (m.isMesh) m.castShadow = true; });
       gp.add(arm); arms.push(arm);
     });
 
-    // neck + a more natural youth-player head shape
-    var neck = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.32, 8), mat(skinC, 0.85));
-    neck.position.y = 3.32; gp.add(neck);
-    var head = new THREE.Mesh(new THREE.SphereGeometry(0.86, 18, 14), mat(skinC, 0.72));
-    head.scale.set(0.88, 1.05, 0.82);
-    head.position.y = 4.3; head.castShadow = true; gp.add(head);
-    [-0.78, 0.78].forEach(function (ex) {
-      var ear = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), mat(skinC, 0.78));
-      ear.scale.set(0.55, 1, 0.32); ear.position.set(ex, 4.29, -0.1); gp.add(ear);
+    // neck + individualized face details: narrower heads, ears, nose, eyes, brows, mouth.
+    var neck = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.36, 10), mat(skinC, 0.85));
+    neck.position.y = 3.52; gp.add(neck);
+    var head = new THREE.Mesh(new THREE.SphereGeometry(0.82, 22, 16), mat(skinC, 0.72));
+    head.scale.set(look.headW, look.headH, 0.76);
+    head.position.y = 4.42; head.castShadow = true; gp.add(head);
+    [-0.68, 0.68].forEach(function (ex) {
+      var ear = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), mat(skinC, 0.78));
+      ear.scale.set(0.5, 1, 0.3); ear.position.set(ex * look.headW / 0.76, 4.4, -0.04); gp.add(ear);
     });
-    var nose = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), mat(skinC, 0.72));
-    nose.scale.set(0.75, 0.9, 1.35); nose.position.set(0, 4.31, -0.73); gp.add(nose);
-    [-0.36, 0.36].forEach(function (ex) {
-      var eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 6),
+    var nose = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), mat(skinC, 0.72));
+    nose.scale.set(0.7, 0.95, look.nose); nose.position.set(0, 4.42, -0.66); gp.add(nose);
+    [-1, 1].forEach(function (side) {
+      var eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6),
         new THREE.MeshBasicMaterial({ color: 0x1c1c1c }));
-      eye.position.set(ex * 0.82, 4.38, -0.74);
-      gp.add(eye);
+      eye.position.set(side * look.eyeGap, 4.55, -0.64); gp.add(eye);
+      var brow = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.035, 0.025),
+        new THREE.MeshBasicMaterial({ color: hairC }));
+      brow.position.set(side * look.eyeGap, 4.67, -0.65);
+      brow.rotation.z = side * 0.12; gp.add(brow);
     });
-    // a little smile
-    var smile = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.05, 6, 12, Math.PI),
+    var smile = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.025, 6, 14, Math.PI),
       new THREE.MeshBasicMaterial({ color: 0x7a3b2e }));
-    smile.position.set(0, 4.06, -0.70);
-    smile.rotation.set(-0.25, 0, Math.PI);
+    smile.position.set(0, 4.19, -0.66);
+    smile.rotation.set(look.smile < 0 ? 0.2 : -0.22, 0, Math.PI);
     gp.add(smile);
     // hair peeking out under the cap
     var hair = new THREE.Mesh(
       new THREE.SphereGeometry(0.9, 14, 6, 0, Math.PI * 2, Math.PI * 0.34, Math.PI * 0.18),
       mat(hairC, 0.95));
-    hair.position.y = 4.28;
+    hair.position.y = 4.42;
     gp.add(hair);
     // cap + brim
     var capTop = new THREE.Mesh(
       new THREE.SphereGeometry(0.92, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.38),
       mat(darkC, 0.9));
-    capTop.position.y = 4.34;
+    capTop.position.y = 4.50;
     gp.add(capTop);
     var button = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 6), mat(0xffffff, 0.8));
-    button.position.y = 5.26;
+    button.position.y = 5.32;
     gp.add(button);
-    var brim = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.1, 0.7), mat(darkC, 0.9));
-    brim.position.set(0, 4.68, -0.98);
-    brim.rotation.x = 0.3;   // tipped up so the eyes stay visible from the game cameras
+    var brim = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.12, 0.85), mat(darkC, 0.9));
+    brim.position.set(0, 4.72, -0.93);
+    brim.rotation.x = 0.12;
     gp.add(brim);
 
     // bat: barrel + knob (shown only while batting)
@@ -650,7 +690,7 @@ BYB.Render3D = (function () {
     batGroup.add(batMesh);
     var knob = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), mat(0xa87840, 0.7));
     batGroup.add(knob);
-    batGroup.position.set(1.02, 3.05, 0.18);
+    batGroup.position.set(0.96, 3.24, 0.18);
     batGroup.visible = false;
     gp.add(batGroup);
 
@@ -672,6 +712,9 @@ BYB.Render3D = (function () {
     var t = performance.now() / 1000 + u.phase;
     u.arms[0].rotation.set(0, 0, 0.15);
     u.arms[1].rotation.set(0, 0, -0.15);
+    u.legs[0].rotation.set(0, 0, 0);
+    u.legs[1].rotation.set(0, 0, 0);
+    u.bat.rotation.set(0, 0, 0);
     if (u.glove) u.glove.visible = !!opts.glove;
     gp.rotation.x = 0;
 
@@ -704,77 +747,65 @@ BYB.Render3D = (function () {
     if (opts.crouch) { gp.scale.set(1, 0.72, 1); } else gp.scale.set(1, 1, 1);
     u.bat.visible = !!opts.bat;
     if (opts.bat) {
-      // swing: wind the bat around the body with a full follow-through
+      // swing: load, stride, rotate through contact, then finish high over the shoulder.
       var sw = opts.swingT === undefined ? -1 : opts.swingT;
       if (sw >= 0) {
-        var f = BYB.clamp(sw / 0.13, 0, 1.45);
-        u.bat.rotation.y = -1.3 + f * 3.4;
-        gp.rotation.y = opts.facing + f * 0.9;
-        u.arms[0].rotation.x = -f * 0.5;
-        u.arms[1].rotation.x = -f * 0.5;
+        var f = BYB.clamp(sw / 0.28, 0, 1);
+        var ease = f < 0.55 ? (f / 0.55) : 1;
+        var finish = f <= 0.55 ? 0 : (f - 0.55) / 0.45;
+        u.bat.rotation.set(-0.25 + finish * 0.65, -1.25 + ease * 2.75, -0.25 + finish * 1.15);
+        gp.rotation.y = opts.facing + ease * 0.55 + finish * 0.35;
+        gp.rotation.z = -0.06 + finish * 0.18;
+        u.arms[0].rotation.x = -0.25 - ease * 0.35;
+        u.arms[1].rotation.x = -0.35 - ease * 0.45;
+        u.legs[0].rotation.x = -0.35 * Math.sin(Math.min(1, f * 1.6) * Math.PI);
+        u.legs[1].rotation.z = 0.12 * finish;
         return;
       }
-      u.bat.rotation.y = -1.3;
-      // stride: front foot lifts as the pitch comes in
+      u.bat.rotation.set(-0.18, -1.25, -0.22);
+      // stride: front foot lifts and plants as the pitch arrives.
       if (opts.stride) {
-        u.legs[0].rotation.x = -0.6 * Math.sin(Math.min(1, opts.stride) * Math.PI);
+        var st = BYB.clamp(opts.stride, 0, 1);
+        u.legs[0].rotation.x = -0.38 * Math.sin(st * Math.PI);
+        gp.rotation.z = -0.04 * Math.sin(st * Math.PI);
       }
     }
     if (opts.windup !== undefined && opts.windup > 0) {
-      // Full delivery, styled per pitch: knee up, arm path, then the whip
+      // Full delivery: balance point, stride, arm-cock, release, and follow-through.
       var w = BYB.clamp(opts.windup, 0, 1);
       var style = opts.windupStyle || "power";
-      var kick = Math.sin(Math.min(w, 0.6) / 0.6 * Math.PI);
-      if (style === "moon") kick = Math.sin(Math.min(w, 0.75) / 0.75 * Math.PI) * 1.25;
-      if (style === "off") kick *= 0.6;
-      u.legs[0].rotation.x = -1.5 * kick;
-      u.legs[1].rotation.x = 0.25 * kick;
-
-      if (style === "loop") {
-        // big loopy arm circle for breaking balls
-        u.arms[1].rotation.x = -0.4 - w * Math.PI * 2;
-        u.arms[0].rotation.x = 0.4 * Math.sin(w * Math.PI);
-      } else if (style === "wild") {
-        // crazy ball: both arms windmill opposite ways
-        u.arms[1].rotation.x = -0.4 - w * Math.PI * 2.5;
-        u.arms[0].rotation.x = 0.4 + w * Math.PI * 2.5;
-      } else if (style === "moon") {
-        // floater: slow exaggerated windmill, looking to the sky
-        u.arms[1].rotation.x = -0.2 - w * Math.PI * 1.5;
-        u.arms[0].rotation.x = -0.6 * w;
-        u.head.rotation.x = -0.3 * Math.sin(w * Math.PI);
-      } else if (style === "off") {
-        // changeup: same arm as a fastball... but everything hesitates
-        var wo = w < 0.5 ? w * 0.7 : 0.35 + (w - 0.5) * 1.3;
-        if (wo < 0.72) {
-          u.arms[1].rotation.x = -0.4 - (wo / 0.72) * 2.5;
-          u.arms[0].rotation.x = 0.5 * (wo / 0.72);
-        } else {
-          u.arms[1].rotation.x = -2.9 + ((wo - 0.72) / 0.28) * 4.3;
-          u.arms[0].rotation.x = 0.5 - ((wo - 0.72) / 0.28) * 0.9;
-        }
-      } else {
-        // power: over the top, hard
-        if (w < 0.72) {
-          u.arms[1].rotation.x = -0.4 - (w / 0.72) * 2.5;
-          u.arms[0].rotation.x = 0.5 * (w / 0.72);
-        } else {
-          var whip = (w - 0.72) / 0.28;
-          u.arms[1].rotation.x = -2.9 + whip * 4.3;
-          u.arms[0].rotation.x = 0.5 - whip * 0.9;
-        }
+      var legLift = Math.sin(BYB.clamp(w / 0.45, 0, 1) * Math.PI);
+      var stride = BYB.clamp((w - 0.35) / 0.4, 0, 1);
+      var release = BYB.clamp((w - 0.68) / 0.22, 0, 1);
+      if (style === "moon") legLift *= 1.15;
+      if (style === "off") { stride *= 0.75; release *= 0.85; }
+      u.legs[0].rotation.x = -1.15 * legLift + 0.65 * stride;
+      u.legs[1].rotation.x = 0.18 * legLift - 0.5 * stride;
+      u.arms[1].rotation.x = -0.55 - 1.75 * stride + 3.0 * release;
+      u.arms[1].rotation.z = -0.2 - 0.4 * stride + 0.55 * release;
+      u.arms[0].rotation.x = 0.35 * stride - 0.85 * release;
+      u.arms[0].rotation.z = 0.2 + 0.35 * stride;
+      if (style === "loop" || style === "wild") {
+        u.arms[1].rotation.y = Math.sin(w * Math.PI * 2) * (style === "wild" ? 0.55 : 0.32);
+        u.arms[0].rotation.y = -Math.sin(w * Math.PI) * 0.25;
       }
-      gp.rotation.z = -0.12 * kick * (style === "moon" ? 1.6 : 1);
+      if (style === "moon") u.head.rotation.x = -0.22 * Math.sin(w * Math.PI);
+      gp.rotation.z = -0.08 * legLift + 0.2 * release;
+      gp.rotation.y = (opts.facing || 0) - 0.12 * stride + 0.22 * release;
     } else {
       gp.rotation.z = 0;
       if (u.head) u.head.rotation.x = 0;
     }
     if (opts.followThru !== undefined) {
-      // just after release: arm finishes low, body squares up
-      u.arms[1].rotation.x = 1.3 * (1 - opts.followThru);
-      u.legs[0].rotation.x = -0.4 * (1 - opts.followThru);
+      // just after release: throwing arm finishes across the body and plant leg absorbs weight.
+      var ft = BYB.clamp(opts.followThru, 0, 1);
+      u.arms[1].rotation.x = 1.15 - ft * 0.75;
+      u.arms[1].rotation.z = 0.5 - ft * 0.25;
+      u.arms[0].rotation.x = -0.55 + ft * 0.35;
+      u.legs[0].rotation.x = 0.25 - ft * 0.4;
+      gp.rotation.z = 0.16 * (1 - ft);
     }
-    gp.rotation.y = opts.facing || 0;
+    if (!(opts.windup !== undefined && opts.windup > 0)) gp.rotation.y = opts.facing || 0;
   }
 
   // rotation.y that makes a kid's face (local -z) point from `from` toward `to`
@@ -802,6 +833,7 @@ BYB.Render3D = (function () {
     zoneGroup.visible = isBat;
     reticle.visible = g.state === "pitchAim";
     squirrelMesh.visible = false;
+    updateScoreboard(g);
 
     // hide everyone, then place the kids that are on the field
     Object.keys(kidCache).forEach(function (k) { kidCache[k].visible = false; });

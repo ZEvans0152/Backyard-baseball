@@ -25,47 +25,70 @@ BYB.Render = (function () {
   }
 
   // ---------------- kids ----------------
+  function kidLook(kid) {
+    var h = 0;
+    for (var i = 0; i < kid.name.length; i++) h = (h * 33 + kid.name.charCodeAt(i)) >>> 0;
+    return {
+      jaw: 7.2 + (h % 4) * 0.45,
+      faceH: 9.5 + ((h >> 2) % 4) * 0.45,
+      eyeGap: 2.7 + ((h >> 4) % 3) * 0.25,
+      smile: ((h >> 6) % 3) - 1,
+      hair: BYB.hairFor(kid)
+    };
+  }
+
   function drawKid(ctx, x, y, s, kid, opts) {
     opts = opts || {};
+    var look = kidLook(kid);
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(s, s);
-    // legs, socks, cleats
+    // legs, socks, cleats: longer limbs and stance read less like tokens and more like people.
     ctx.fillStyle = "#3b3b6d";
-    ctx.fillRect(-7, -18, 5, 18);
-    ctx.fillRect(2, -18, 5, 18);
+    ctx.fillRect(-6.8, -21, 5.2, 21);
+    ctx.fillRect(1.6, -21, 5.2, 21);
     ctx.fillStyle = "#f4f4f4";
-    ctx.fillRect(-7, -5, 5, 5); ctx.fillRect(2, -5, 5, 5);
+    ctx.fillRect(-6.8, -6, 5.2, 6); ctx.fillRect(1.6, -6, 5.2, 6);
     ctx.fillStyle = "#222";
-    ctx.fillRect(-9, -1, 8, 3); ctx.fillRect(1, -1, 8, 3);
-    // jersey with center seam and number
+    ctx.fillRect(-9.5, -1, 9, 3.2); ctx.fillRect(.5, -1, 9, 3.2);
+    // jersey with tapered sides, neckline, center seam and number
     ctx.fillStyle = kid.shirt;
-    ctx.fillRect(-9, -40, 18, 24);
+    ctx.beginPath();
+    ctx.moveTo(-9.5, -43); ctx.lineTo(9.5, -43); ctx.lineTo(8, -18); ctx.lineTo(-8, -18); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = "rgba(255,255,255,.65)"; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(0, -40); ctx.lineTo(0, -16); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -42); ctx.lineTo(0, -18); ctx.stroke();
+    ctx.strokeStyle = "rgba(0,0,0,.18)"; ctx.strokeRect(-8.5, -40, 17, 20);
     ctx.fillStyle = "rgba(255,255,255,.92)";
     ctx.font = "bold 10px Arial"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(kidNumber(kid), 0, -28);
+    ctx.fillText(kidNumber(kid), 0, -29);
     ctx.fillStyle = shade(kid.shirt, -35);
-    ctx.fillRect(-12, -38, 5, 8); ctx.fillRect(7, -38, 5, 8);
-    ctx.fillStyle = "#33261a"; ctx.fillRect(-9, -18, 18, 3);
+    ctx.fillRect(-13, -40, 5.5, 9); ctx.fillRect(7.5, -40, 5.5, 9);
+    ctx.strokeStyle = "rgba(255,255,255,.65)"; ctx.beginPath(); ctx.arc(0, -41, 3.2, 0, Math.PI); ctx.stroke();
+    ctx.fillStyle = "#33261a"; ctx.fillRect(-8.5, -20, 17, 3);
     // arms and glove
     ctx.strokeStyle = kid.skin; ctx.lineWidth = 4; ctx.lineCap = "round";
     if (!opts.noArms) {
-      ctx.beginPath(); ctx.moveTo(-9, -36); ctx.lineTo(-15, -24); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(9, -36); ctx.lineTo(15, -24); ctx.stroke();
-      ctx.fillStyle = "#8a5a2b"; ctx.beginPath(); ctx.ellipse(-16, -23, 4, 5, -.3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-10, -38); ctx.lineTo(-16, -25); ctx.lineTo(-14, -18); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(10, -38); ctx.lineTo(16, -25); ctx.lineTo(14, -18); ctx.stroke();
+      ctx.fillStyle = "#8a5a2b"; ctx.beginPath(); ctx.ellipse(-15, -18, 4.5, 5.8, -.3, 0, Math.PI * 2); ctx.fill();
     }
-    // head, ears, nose
-    ctx.fillStyle = kid.skin;
-    ctx.beginPath(); ctx.arc(-7, -49, 2.2, 0, Math.PI * 2); ctx.arc(7, -49, 2.2, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(0, -49, 8, 9.5, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = shade(kid.skin, -15); ctx.beginPath(); ctx.arc(0, -48, 1.5, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(-3, -51, 1.1, 0, Math.PI * 2); ctx.arc(3, -51, 1.1, 0, Math.PI * 2); ctx.fill();
+    // neck, head, ears, hair, nose, eyes, brows, mouth
+    ctx.fillStyle = kid.skin; ctx.fillRect(-3, -46, 6, 6);
+    ctx.beginPath(); ctx.arc(-look.jaw, -53, 2.2, 0, Math.PI * 2); ctx.arc(look.jaw, -53, 2.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, -54, look.jaw, look.faceH, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = look.hair;
+    ctx.beginPath(); ctx.ellipse(0, -61, look.jaw + 0.8, 3.4, 0, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = shade(kid.skin, -14); ctx.beginPath(); ctx.ellipse(0, -53, 1.35, 2.1, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(-look.eyeGap, -56, 1.05, 0, Math.PI * 2); ctx.arc(look.eyeGap, -56, 1.05, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = shade(look.hair, -20); ctx.lineWidth = .9;
+    ctx.beginPath(); ctx.moveTo(-look.eyeGap - 2, -58.5); ctx.lineTo(-look.eyeGap + 1.2, -59); ctx.moveTo(look.eyeGap - 1.2, -59); ctx.lineTo(look.eyeGap + 2, -58.5); ctx.stroke();
+    ctx.strokeStyle = "#7a3b2e"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(0, -50.5, 2.8, 0.2, Math.PI - 0.2, look.smile < 0); ctx.stroke();
     // cap
     ctx.fillStyle = shade(kid.shirt, -25);
-    ctx.beginPath(); ctx.ellipse(0, -53, 8.5, 5.5, 0, Math.PI, 0); ctx.fill();
-    ctx.fillRect(-9, -53, 18, 3);
+    ctx.beginPath(); ctx.ellipse(0, -62, look.jaw + 1, 5.5, 0, Math.PI, 0); ctx.fill();
+    ctx.fillRect(-look.jaw - 1, -62, (look.jaw + 1) * 2, 3);
+    ctx.beginPath(); ctx.ellipse(0, -60, 6.5, 1.7, 0, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
 
@@ -142,12 +165,24 @@ BYB.Render = (function () {
       ctx.fillStyle = ["#e74c3c", "#2980b9", "#f39c12", "#8e44ad", "#16a085", "#fff"][idx];
       ctx.beginPath(); ctx.arc(fan[0], fan[1], 6, 0, Math.PI * 2); ctx.fill();
     });
-    ctx.fillStyle = "#173b2a"; ctx.fillRect(430, HORIZON - 100, 100, 54);
-    ctx.strokeStyle = "#e7d99a"; ctx.lineWidth = 2; ctx.strokeRect(434, HORIZON - 96, 92, 46);
+    ctx.fillStyle = "#173b2a"; ctx.fillRect(420, HORIZON - 104, 120, 60);
+    ctx.strokeStyle = "#e7d99a"; ctx.lineWidth = 2; ctx.strokeRect(424, HORIZON - 100, 112, 52);
     ctx.fillStyle = "#ffd23f"; ctx.font = "bold 10px Arial"; ctx.textAlign = "center";
-    ctx.fillText("SANDLOT FIELD", 480, HORIZON - 84);
-    ctx.fillStyle = "#101f18"; for (var sb = 0; sb < 5; sb++) ctx.fillRect(444 + sb * 17, HORIZON - 72, 11, 14);
-    ctx.fillStyle = "#f2f0d8"; ctx.font = "bold 8px Arial"; ctx.fillText("R H E", 480, HORIZON - 55);
+    ctx.fillText("SANDLOT FIELD", 480, HORIZON - 88);
+    ctx.fillStyle = "#f2f0d8"; ctx.font = "bold 7px Arial";
+    ctx.fillText("INN", 444, HORIZON - 76); ctx.fillText("R", 472, HORIZON - 76); ctx.fillText("H", 494, HORIZON - 76); ctx.fillText("E", 516, HORIZON - 76);
+    ctx.fillStyle = "#9fe870"; ctx.font = "bold 8px Arial";
+    ctx.fillText((g.half === "top" ? "T" : "B") + g.inning, 444, HORIZON - 62);
+    for (var tmRow = 0; tmRow < 2; tmRow++) {
+      var ty = HORIZON - 68 + tmRow * 12;
+      ctx.fillStyle = "#101f18"; ctx.fillRect(464, ty - 8, 16, 10); ctx.fillRect(486, ty - 8, 16, 10); ctx.fillRect(508, ty - 8, 16, 10);
+      ctx.fillStyle = "#f8f1c6"; ctx.font = "bold 8px Arial";
+      ctx.fillText(String(g.score(tmRow)), 472, ty);
+      ctx.fillText(String(g.teams[tmRow].hits || 0), 494, ty);
+      ctx.fillText("0", 516, ty);
+    }
+    ctx.fillStyle = "#f2f0d8"; ctx.font = "bold 7px Arial";
+    ctx.fillText("B" + g.balls + " S" + g.strikes + " O" + g.outs, 480, HORIZON - 50);
     ctx.textAlign = "left";   // don't leak centered text into the HUD
     ctx.fillStyle = "#3f5f35"; ctx.fillRect(230, HORIZON - 30, 120, 20); ctx.fillRect(610, HORIZON - 30, 120, 20);
 
@@ -223,8 +258,11 @@ BYB.Render = (function () {
     // pitcher on mound
     var mp = persp(F.mound), mgy = groundY(F.mound);
     var pk = g.pitcher();
-    var wind = (g.state === "windup") ? Math.sin(Date.now() / 90) * 2 : 0;
-    drawKid(ctx, CX + wind, mgy + 2, mp * 2.6, pk);
+    var windProg = 0;
+    if (g.state === "windup") windProg = 1 - g.windupT / Math.max(0.01, g.windupTotal);
+    else if (g.state === "delivery") windProg = 1 - g.deliveryT / Math.max(0.01, g.deliveryTotal || 0.55);
+    var wind = Math.sin(windProg * Math.PI) * 4;
+    drawKid(ctx, CX + wind, mgy + 2 - Math.sin(windProg * Math.PI) * 3, mp * 2.6, pk);
 
     drawZone(ctx, g);
 
@@ -237,8 +275,9 @@ BYB.Render = (function () {
     ctx.translate(bx + 10, by - 74);
     var ang = -0.9;                                 // cocked
     if (g.swing) {
-      var st = BYB.clamp(g.swing.t / 0.13, 0, 1);
-      ang = -0.9 + st * 2.6;                        // swings across the zone
+      var st = BYB.clamp(g.swing.t / 0.28, 0, 1);
+      var load = st < 0.2 ? -0.2 * (1 - st / 0.2) : 0;
+      ang = -0.9 + load + Math.sin(st * Math.PI / 2) * 2.65;
     }
     ctx.rotate(ang);
     ctx.strokeStyle = "#c8945a"; ctx.lineWidth = 7; ctx.lineCap = "round";
