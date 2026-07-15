@@ -578,7 +578,12 @@ BYB.Render3D = (function () {
     scene.add(squirrelMesh);
   }
 
-  // ---------------- human-styled kids: individual faces, longer limbs, gloves & shoes ----------------
+  /* ---------------- rigged kids v3 ----------------
+   * Real articulation: legs pivot at the hips; a torso group pivots at the
+   * waist (so hips and shoulders can rotate separately — the heart of a real
+   * swing and pitch); two-segment arms with elbow joints; a head group that
+   * can track the action; and the bat gripped at the hands, carried through
+   * the swing by torso rotation. */
   function buildKid(kid) {
     var gp = new THREE.Group();
     var shirtC = new THREE.Color(kid.shirt), skinC = new THREE.Color(kid.skin);
@@ -600,101 +605,116 @@ BYB.Render3D = (function () {
       leg.traverse(function (m) { if (m.isMesh) m.castShadow = true; });
       gp.add(leg); legs.push(leg);
     });
+    // hips join the legs to the torso
+    var hips = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.62, 0.45, 14), mat(0x3b3b6d, 0.9));
+    hips.position.y = 1.42; hips.castShadow = true; gp.add(hips);
 
-    // torso: rounded jersey with a real number panel, belt and undershirt collar
+    // ---- torso group: pivots at the waist ----
+    var torso = new THREE.Group();
+    torso.position.y = 1.55;
+    gp.add(torso);
+
     var body = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.78, 2.0, 18), mat(shirtC, 0.85));
-    body.position.y = 2.48; body.castShadow = true; gp.add(body);
+    body.position.y = 0.93; body.castShadow = true; torso.add(body);
     var jersey = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.05), makeJerseyPatch(kid));
-    jersey.position.set(0, 2.52, -0.69);
-    gp.add(jersey);
+    jersey.position.set(0, 0.97, -0.69);
+    torso.add(jersey);
     var collar = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.045, 8, 18), mat(0xf4f4f4, 0.8));
-    collar.position.set(0, 3.47, -0.04); collar.rotation.x = Math.PI / 2; gp.add(collar);
-    var belt = new THREE.Mesh(new THREE.CylinderGeometry(0.89, 0.89, 0.16, 16), mat(0x33261a, 0.8));
-    belt.position.y = 1.5; gp.add(belt);
+    collar.position.set(0, 1.92, -0.04); collar.rotation.x = Math.PI / 2; torso.add(collar);
+    var belt = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 0.16, 16), mat(0x33261a, 0.8));
+    belt.position.y = -0.05; torso.add(belt);
 
-    // arms: short sleeve + forearm + hand (+ glove on the off hand), shoulder pivot
-    var arms = [], glove = null;
+    // arms: shoulder group -> upper arm -> elbow group -> forearm + hand (+ glove)
+    var arms = [], elbows = [], glove = null;
     [-1, 1].forEach(function (side) {
       var arm = new THREE.Group();
-      var sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.22, 0.5, 8), mat(darkC, 0.85));
-      sleeve.position.y = -0.25; arm.add(sleeve);
-      var cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.255, 0.225, 0.08, 8), mat(0xf4f4f4, 0.8));
-      cuff.position.y = -0.52; arm.add(cuff);
-      var fore = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.85, 8), mat(skinC, 0.85));
-      fore.position.y = -0.98; arm.add(fore);
-      var hand = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), mat(skinC, 0.85));
-      hand.position.y = -1.52; arm.add(hand);
+      var shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), mat(darkC, 0.85));
+      arm.add(shoulderCap);
+      var sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.2, 0.62, 8), mat(darkC, 0.85));
+      sleeve.position.y = -0.31; arm.add(sleeve);
+      var cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.205, 0.08, 8), mat(0xf4f4f4, 0.8));
+      cuff.position.y = -0.6; arm.add(cuff);
+
+      var elbow = new THREE.Group();
+      elbow.position.y = -0.68;
+      var fore = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.8, 8), mat(skinC, 0.85));
+      fore.position.y = -0.4; elbow.add(fore);
+      var hand = new THREE.Mesh(new THREE.SphereGeometry(0.19, 8, 8), mat(skinC, 0.85));
+      hand.position.y = -0.84; elbow.add(hand);
       if (side < 0) {
         glove = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), mat(0x8a5a2b, 0.9));
         glove.scale.set(1, 1.15, 0.6);
-        glove.position.y = -1.58;
-        arm.add(glove);
+        glove.position.y = -0.9;
+        elbow.add(glove);
       }
-      arm.position.set(side * 0.9, 3.25, 0);
-      arm.rotation.z = side * -0.14;
+      arm.add(elbow);
+      arm.position.set(side * 0.88, 1.7, 0);
+      arm.rotation.z = side * -0.12;
       arm.traverse(function (m) { if (m.isMesh) m.castShadow = true; });
-      gp.add(arm); arms.push(arm);
+      torso.add(arm); arms.push(arm); elbows.push(elbow);
     });
 
-    // neck + individualized face details: narrower heads, ears, nose, eyes, brows, mouth.
+    // neck + head group (the head can turn to track the action)
     var neck = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.36, 10), mat(skinC, 0.85));
-    neck.position.y = 3.52; gp.add(neck);
+    neck.position.y = 1.97; torso.add(neck);
+    var headGrp = new THREE.Group();
+    headGrp.position.y = 2.4;
+    torso.add(headGrp);
+
     var head = new THREE.Mesh(new THREE.SphereGeometry(0.82, 22, 16), mat(skinC, 0.72));
     head.scale.set(look.headW, look.headH, 0.76);
-    head.position.y = 4.42; head.castShadow = true; gp.add(head);
+    head.position.y = 0.47; head.castShadow = true; headGrp.add(head);
     [-0.68, 0.68].forEach(function (ex) {
       var ear = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), mat(skinC, 0.78));
-      ear.scale.set(0.5, 1, 0.3); ear.position.set(ex * look.headW / 0.76, 4.4, -0.04); gp.add(ear);
+      ear.scale.set(0.5, 1, 0.3); ear.position.set(ex * look.headW / 0.76, 0.45, -0.04); headGrp.add(ear);
     });
     var nose = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), mat(skinC, 0.72));
-    nose.scale.set(0.7, 0.95, look.nose); nose.position.set(0, 4.42, -0.66); gp.add(nose);
+    nose.scale.set(0.7, 0.95, look.nose); nose.position.set(0, 0.47, -0.66); headGrp.add(nose);
     [-1, 1].forEach(function (side) {
       var eye = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6),
         new THREE.MeshBasicMaterial({ color: 0x1c1c1c }));
-      eye.position.set(side * look.eyeGap, 4.55, -0.64); gp.add(eye);
+      eye.position.set(side * look.eyeGap, 0.6, -0.64); headGrp.add(eye);
       var brow = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.035, 0.025),
         new THREE.MeshBasicMaterial({ color: hairC }));
-      brow.position.set(side * look.eyeGap, 4.67, -0.65);
-      brow.rotation.z = side * 0.12; gp.add(brow);
+      brow.position.set(side * look.eyeGap, 0.72, -0.65);
+      brow.rotation.z = side * 0.12; headGrp.add(brow);
     });
     var smile = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.025, 6, 14, Math.PI),
       new THREE.MeshBasicMaterial({ color: 0x7a3b2e }));
-    smile.position.set(0, 4.19, -0.66);
+    smile.position.set(0, 0.24, -0.66);
     smile.rotation.set(look.smile < 0 ? 0.2 : -0.22, 0, Math.PI);
-    gp.add(smile);
-    // hair peeking out under the cap
+    headGrp.add(smile);
     var hair = new THREE.Mesh(
       new THREE.SphereGeometry(0.9, 14, 6, 0, Math.PI * 2, Math.PI * 0.34, Math.PI * 0.18),
       mat(hairC, 0.95));
-    hair.position.y = 4.42;
-    gp.add(hair);
-    // cap + brim
+    hair.position.y = 0.47;
+    headGrp.add(hair);
     var capTop = new THREE.Mesh(
       new THREE.SphereGeometry(0.92, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.38),
       mat(darkC, 0.9));
-    capTop.position.y = 4.50;
-    gp.add(capTop);
+    capTop.position.y = 0.55;
+    headGrp.add(capTop);
     var button = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 6), mat(0xffffff, 0.8));
-    button.position.y = 5.32;
-    gp.add(button);
+    button.position.y = 1.37;
+    headGrp.add(button);
     var brim = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.12, 0.85), mat(darkC, 0.9));
-    brim.position.set(0, 4.72, -0.93);
+    brim.position.set(0, 0.77, -0.93);
     brim.rotation.x = 0.12;
-    gp.add(brim);
+    headGrp.add(brim);
 
-    // bat: barrel + knob (shown only while batting)
+    // bat: gripped at the hands, mid-chest — torso rotation carries it through the zone
     var batGroup = new THREE.Group();
-    var batMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.23, 3.3, 8), mat(0xc8945a, 0.7));
-    batMesh.geometry.translate(0, 1.65, 0);
-    batMesh.rotation.z = -0.5;
+    var batMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.2, 3.1, 8), mat(0xc8945a, 0.7));
+    batMesh.geometry.translate(0, 1.45, 0);
     batGroup.add(batMesh);
-    var knob = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), mat(0xa87840, 0.7));
+    var knob = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), mat(0xa87840, 0.7));
     batGroup.add(knob);
-    batGroup.position.set(0.96, 3.24, 0.18);
+    batGroup.position.set(0.62, 1.5, 0.2);
     batGroup.visible = false;
-    gp.add(batGroup);
+    torso.add(batGroup);
 
-    gp.userData = { legs: legs, arms: arms, bat: batGroup, head: head,
+    gp.userData = { legs: legs, arms: arms, elbows: elbows, torso: torso,
+                    headGrp: headGrp, head: head, bat: batGroup,
                     glove: glove, smile: smile, phase: Math.random() * 6 };
     return gp;
   }
@@ -707,105 +727,182 @@ BYB.Render3D = (function () {
     return kidCache[kid.name];
   }
 
+  function smoothstep(x) { x = BYB.clamp(x, 0, 1); return x * x * (3 - 2 * x); }
+
   function poseKid(gp, opts) {
     var u = gp.userData;
     var t = performance.now() / 1000 + u.phase;
-    u.arms[0].rotation.set(0, 0, 0.15);
-    u.arms[1].rotation.set(0, 0, -0.15);
+    // full reset every frame — poses never bleed between kids
+    u.torso.rotation.set(0, 0, 0);
+    u.headGrp.rotation.set(0, 0, 0);
+    u.arms[0].rotation.set(0, 0, 0.12);
+    u.arms[1].rotation.set(0, 0, -0.12);
+    u.elbows[0].rotation.set(-0.25, 0, 0);
+    u.elbows[1].rotation.set(-0.25, 0, 0);
     u.legs[0].rotation.set(0, 0, 0);
     u.legs[1].rotation.set(0, 0, 0);
     u.bat.rotation.set(0, 0, 0);
+    u.bat.position.set(0.62, 1.5, 0.2);
     if (u.glove) u.glove.visible = !!opts.glove;
-    gp.rotation.x = 0;
+    gp.rotation.x = 0; gp.rotation.z = 0;
 
-    // struck out: head hangs, bat drags, slow trudge
+    // struck out: shoulders sag, head hangs, bat drags behind
     if (opts.slump) {
-      gp.rotation.x = 0.18;
-      u.arms[0].rotation.x = 0.5;
-      u.arms[1].rotation.x = 0.5;
-      u.legs[0].rotation.x = 0; u.legs[1].rotation.x = 0;
+      u.torso.rotation.x = 0.3;
+      u.headGrp.rotation.x = 0.55;
+      u.arms[0].rotation.x = 0.35; u.arms[1].rotation.x = 0.3;
+      u.elbows[0].rotation.x = -0.1; u.elbows[1].rotation.x = -0.1;
       u.bat.visible = true;
-      u.bat.rotation.y = -0.3;
-      gp.position.y = -0.1;
+      u.bat.rotation.set(1.35, 0, 0.25);       // barrel dragging in the dirt
+      u.bat.position.set(0.55, 1.1, 0.3);
+      gp.position.y = -0.08;
       gp.rotation.y = opts.facing || Math.PI;
       return;
     }
+
     if (opts.running) {
       var s = Math.sin(t * 11);
-      u.legs[0].rotation.x = s * 0.9;
-      u.legs[1].rotation.x = -s * 0.9;
-      u.arms[0].rotation.x = -s * 0.8;
-      u.arms[1].rotation.x = s * 0.8;
-      gp.position.y = Math.abs(Math.sin(t * 11)) * 0.25;
+      u.legs[0].rotation.x = s * 0.95;
+      u.legs[1].rotation.x = -s * 0.95;
+      u.arms[0].rotation.x = -s * 0.7;
+      u.arms[1].rotation.x = s * 0.7;
+      u.elbows[0].rotation.x = -1.25;          // pumping arms stay bent
+      u.elbows[1].rotation.x = -1.25;
+      u.torso.rotation.x = 0.14;               // leaning into the sprint
+      gp.position.y = Math.abs(Math.sin(t * 11)) * 0.22;
     } else if (opts.hop) {
       gp.position.y = Math.abs(Math.sin(t * 6)) * 0.9;
-      u.legs[0].rotation.x = 0; u.legs[1].rotation.x = 0;
+      u.arms[0].rotation.x = -2.6; u.arms[1].rotation.x = -2.6;   // arms up celebrating
+      u.elbows[0].rotation.x = -0.3; u.elbows[1].rotation.x = -0.3;
     } else {
-      u.legs[0].rotation.x = 0; u.legs[1].rotation.x = 0;
-      gp.position.y = Math.sin(t * 2.2) * 0.06;               // idle bob
+      gp.position.y = Math.sin(t * 2.2) * 0.05;               // idle breathing
+      u.torso.rotation.z = Math.sin(t * 2.2) * 0.015;
+      if (opts.glove && !opts.crouch && opts.windup === undefined) {
+        // fielder ready position: knees soft, glove out front
+        u.torso.rotation.x = 0.12;
+        u.arms[0].rotation.x = -0.5; u.arms[1].rotation.x = -0.42;
+        u.elbows[0].rotation.x = -0.8; u.elbows[1].rotation.x = -0.7;
+      }
     }
     if (opts.crouch) { gp.scale.set(1, 0.72, 1); } else gp.scale.set(1, 1, 1);
+
     u.bat.visible = !!opts.bat;
     if (opts.bat) {
-      // swing: load, stride, rotate through contact, then finish high over the shoulder.
       var sw = opts.swingT === undefined ? -1 : opts.swingT;
       if (sw >= 0) {
-        var f = BYB.clamp(sw / 0.28, 0, 1);
-        var ease = f < 0.55 ? (f / 0.55) : 1;
-        var finish = f <= 0.55 ? 0 : (f - 0.55) / 0.45;
-        u.bat.rotation.set(-0.25 + finish * 0.65, -1.25 + ease * 2.75, -0.25 + finish * 1.15);
-        gp.rotation.y = opts.facing + ease * 0.55 + finish * 0.35;
-        gp.rotation.z = -0.06 + finish * 0.18;
-        u.arms[0].rotation.x = -0.25 - ease * 0.35;
-        u.arms[1].rotation.x = -0.35 - ease * 0.45;
-        u.legs[0].rotation.x = -0.35 * Math.sin(Math.min(1, f * 1.6) * Math.PI);
-        u.legs[1].rotation.z = 0.12 * finish;
+        /* The swing, hip-driven like the real thing:
+         * load (coil back) -> fire (torso whips around, carrying arms + bat
+         * level through the zone, bat lagging then releasing) -> finish
+         * (wrap high around the lead shoulder, back heel up). */
+        var f = BYB.clamp(sw / 0.32, 0, 1);
+        var load = smoothstep(f / 0.18);
+        var fire = smoothstep((f - 0.16) / 0.46);
+        var fin = smoothstep((f - 0.62) / 0.38);
+
+        u.torso.rotation.y = -0.3 * load + fire * 2.0 + fin * 0.45;
+        u.torso.rotation.x = 0.1 + fire * 0.08;
+        u.torso.rotation.z = -0.05 - fire * 0.1 + fin * 0.12;
+
+        // bat: cocked -> lagging behind the hands -> level through the zone -> high finish
+        u.bat.rotation.x = 0.5 + fire * 0.95 - fin * 0.9;
+        u.bat.rotation.y = 0.5 - fire * 0.9;
+        u.bat.rotation.z = -0.3 + fire * 0.25;
+        u.bat.position.set(0.62 - fire * 0.35, 1.5 + fin * 0.5, 0.2 - fire * 0.25);
+
+        // arms: hands stay with the grip, extend through contact, re-bend into the finish
+        u.arms[0].rotation.set(-0.35 - fire * 0.6, 0, 0.95 - fire * 0.55);
+        u.arms[1].rotation.set(-0.55 - fire * 0.5, 0, -0.15 - fire * 0.35);
+        u.elbows[0].rotation.x = -1.05 + fire * 0.75 - fin * 0.5;
+        u.elbows[1].rotation.x = -1.35 + fire * 1.05 - fin * 0.4;
+
+        // legs: stride, plant, back heel comes up as the hips clear
+        u.legs[0].rotation.x = -0.4 * Math.sin(Math.min(1, f * 2.2) * Math.PI);
+        u.legs[1].rotation.x = 0.15 * fire;
+        u.legs[1].rotation.z = 0.3 * fin;
+
+        // eyes stay on the ball
+        u.headGrp.rotation.y = BYB.clamp(-u.torso.rotation.y * 0.7, -1.15, 0.6);
+        gp.rotation.y = opts.facing + fire * 0.3;
         return;
       }
-      u.bat.rotation.set(-0.18, -1.25, -0.22);
-      // stride: front foot lifts and plants as the pitch arrives.
+      /* batting stance: coiled slightly, hands together at the back shoulder,
+       * elbows bent, bat waggling — alive, waiting */
+      var wag = Math.sin(t * 3.2) * 0.06;
+      u.torso.rotation.y = -0.3;
+      u.torso.rotation.x = 0.1;
+      u.arms[0].rotation.set(-0.35, 0, 0.95);   // lead arm across the chest to the grip
+      u.arms[1].rotation.set(-0.55, 0, -0.15);  // rear elbow up, hand at the bat
+      u.elbows[0].rotation.x = -1.05;
+      u.elbows[1].rotation.x = -1.35;
+      u.bat.rotation.set(0.62 + wag, 0.5, -0.3 + wag * 0.5);
+      u.bat.position.set(0.62, 1.5, 0.35);
+      u.headGrp.rotation.y = 0.5;               // eyes on the pitcher
       if (opts.stride) {
         var st = BYB.clamp(opts.stride, 0, 1);
-        u.legs[0].rotation.x = -0.38 * Math.sin(st * Math.PI);
-        gp.rotation.z = -0.04 * Math.sin(st * Math.PI);
+        u.legs[0].rotation.x = -0.42 * Math.sin(st * Math.PI);
+        u.torso.rotation.y = -0.3 - 0.12 * Math.sin(st * Math.PI);  // a touch more coil
       }
     }
+
     if (opts.windup !== undefined && opts.windup > 0) {
-      // Full delivery: balance point, stride, arm-cock, release, and follow-through.
+      /* The delivery, with a real elbow: gather (hands meet at the chest) ->
+       * leg lift + hip coil -> stride while the arm cocks up behind ->
+       * hips fire, arm whips over the top. */
       var w = BYB.clamp(opts.windup, 0, 1);
       var style = opts.windupStyle || "power";
-      var legLift = Math.sin(BYB.clamp(w / 0.45, 0, 1) * Math.PI);
-      var stride = BYB.clamp((w - 0.35) / 0.4, 0, 1);
-      var release = BYB.clamp((w - 0.68) / 0.22, 0, 1);
-      if (style === "moon") legLift *= 1.15;
-      if (style === "off") { stride *= 0.75; release *= 0.85; }
-      u.legs[0].rotation.x = -1.15 * legLift + 0.65 * stride;
-      u.legs[1].rotation.x = 0.18 * legLift - 0.5 * stride;
-      u.arms[1].rotation.x = -0.55 - 1.75 * stride + 3.0 * release;
-      u.arms[1].rotation.z = -0.2 - 0.4 * stride + 0.55 * release;
-      u.arms[0].rotation.x = 0.35 * stride - 0.85 * release;
-      u.arms[0].rotation.z = 0.2 + 0.35 * stride;
-      if (style === "loop" || style === "wild") {
-        u.arms[1].rotation.y = Math.sin(w * Math.PI * 2) * (style === "wild" ? 0.55 : 0.32);
-        u.arms[0].rotation.y = -Math.sin(w * Math.PI) * 0.25;
+      if (style === "off" && w > 0.45 && w < 0.62) w = 0.45 + (w - 0.45) * 0.35;  // hesitation
+
+      var gather = smoothstep(w / 0.2);
+      var lift = Math.sin(smoothstep((w - 0.1) / 0.42) * Math.PI);
+      var cock = smoothstep((w - 0.48) / 0.3);
+      var release = smoothstep((w - 0.8) / 0.2);
+      if (style === "moon") lift *= 1.3;
+
+      // legs: knee comes up, then strides out as the arm cocks
+      u.legs[0].rotation.x = -1.7 * lift + 2.1 * cock * lift - 0.45 * release;
+      u.legs[1].rotation.x = 0.2 * lift - 0.55 * cock + 0.75 * release;
+
+      // hips/torso: coil closed during the lift, fire open at release
+      u.torso.rotation.y = 0.55 * lift * (1 - release) - 0.55 * release;
+      u.torso.rotation.x = -0.08 * lift + 0.4 * release;
+      u.torso.rotation.z = -0.12 * lift + 0.1 * release;
+
+      // throwing arm: meets the glove, swings down-back, cocks up with a bent
+      // elbow, then extends through release
+      u.arms[1].rotation.x = -0.75 * gather - 1.75 * cock + 3.4 * release;
+      u.arms[1].rotation.z = -0.12 - 0.5 * cock + 0.4 * release;
+      u.elbows[1].rotation.x = -1.9 * gather + 0.7 * cock * gather + (-0.15 - (-1.9 + 0.7)) * release;
+      // glove arm: points at the plate, tucks on release
+      u.arms[0].rotation.x = -0.75 * gather - 0.6 * cock + 1.0 * release;
+      u.arms[0].rotation.z = 0.12 + 0.25 * cock;
+      u.elbows[0].rotation.x = -1.9 * gather + 1.3 * cock - 0.5 * release;
+
+      if (style === "loop") u.arms[1].rotation.y = Math.sin(w * Math.PI * 2) * 0.4;
+      if (style === "wild") {
+        u.arms[0].rotation.x = u.arms[1].rotation.x;            // both arms windmill
+        u.elbows[0].rotation.x = u.elbows[1].rotation.x;
+        u.arms[1].rotation.y = Math.sin(w * Math.PI * 3) * 0.5;
       }
-      if (style === "moon") u.head.rotation.x = -0.22 * Math.sin(w * Math.PI);
-      gp.rotation.z = -0.08 * legLift + 0.2 * release;
-      gp.rotation.y = (opts.facing || 0) - 0.12 * stride + 0.22 * release;
-    } else {
-      gp.rotation.z = 0;
-      if (u.head) u.head.rotation.x = 0;
+      if (style === "moon") u.headGrp.rotation.x = -0.35 * Math.sin(w * Math.PI);
+      u.headGrp.rotation.y = -u.torso.rotation.y * 0.7;         // eyes locked on the plate
+      gp.rotation.y = (opts.facing || 0);
+      return;
     }
+
     if (opts.followThru !== undefined) {
-      // just after release: throwing arm finishes across the body and plant leg absorbs weight.
-      var ft = BYB.clamp(opts.followThru, 0, 1);
-      u.arms[1].rotation.x = 1.15 - ft * 0.75;
-      u.arms[1].rotation.z = 0.5 - ft * 0.25;
-      u.arms[0].rotation.x = -0.55 + ft * 0.35;
-      u.legs[0].rotation.x = 0.25 - ft * 0.4;
-      gp.rotation.z = 0.16 * (1 - ft);
+      // just after release: arm finishes low across the body, back leg swings around
+      var ft = smoothstep(opts.followThru);
+      u.torso.rotation.x = 0.4 * (1 - ft * 0.6);
+      u.torso.rotation.y = -0.55 * (1 - ft * 0.5);
+      u.arms[1].rotation.x = 1.4 - ft * 0.9;
+      u.arms[1].rotation.z = 0.5 - ft * 0.3;
+      u.elbows[1].rotation.x = -0.5;
+      u.arms[0].rotation.x = -0.4 + ft * 0.2;
+      u.elbows[0].rotation.x = -1.0;
+      u.legs[1].rotation.x = 0.75 * (1 - ft);
+      u.legs[0].rotation.x = -0.3 * (1 - ft);
     }
-    if (!(opts.windup !== undefined && opts.windup > 0)) gp.rotation.y = opts.facing || 0;
+    gp.rotation.y = opts.facing || 0;
   }
 
   // rotation.y that makes a kid's face (local -z) point from `from` toward `to`
